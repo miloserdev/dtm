@@ -123,6 +123,7 @@ add_executable(cterm
     src/app/app_runtime.c
     src/app/app_demo.c
     backends/backend.c
+    backends/soft_render.c
     backends/sdl/backend_sdl.c
     backends/fbdev/backend_fbdev.c
     input/linux_input.c
@@ -130,7 +131,7 @@ add_executable(cterm
     ${CTERM_EXTRA_SRC}
 )
 target_link_libraries(cterm PRIVATE cterm_core PkgConfig::SDL3 PkgConfig::LIBINPUT PkgConfig::LIBUDEV)
-target_include_directories(cterm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(cterm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/backends)
 if(DRM_FOUND)
     target_compile_definitions(cterm PRIVATE CTERM_HAVE_DRM)
     target_link_libraries(cterm PRIVATE PkgConfig::DRM)
