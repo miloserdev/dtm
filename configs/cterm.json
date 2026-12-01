@@ -5,7 +5,18 @@
   "scrollback": 10000,
   "cef": {
     "library": "cef/libcef.so",
-    "resources": "cef"
+    "resources": "cef",
+    "toolbar": true,
+    "toolbar_height": 30,
+    "popup_panes": true,
+    "mouse_wheel_reverse": false,
+    "mouse_wheel_step": 20,
+    "homepage": "",
+    "user_agent": "",
+    "proxy": "",
+    "log_severity": "warning",
+    "cache_path": "",
+    "background": "#ffffff"
   },
   "display": {
     "device": "auto",

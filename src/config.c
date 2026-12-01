@@ -196,6 +196,17 @@ void ct_config_defaults(CtConfig *cfg)
     cfg->scrollback = 10000;
     copy_str(cfg->display_device, sizeof cfg->display_device, "auto");
     copy_str(cfg->cef_root, sizeof cfg->cef_root, "");
+    cfg->cef_toolbar = true;
+    cfg->cef_toolbar_height = 30;
+    cfg->cef_popup_panes = true;
+    cfg->cef_wheel_reverse = false;
+    cfg->cef_wheel_step = 20.0f;
+    copy_str(cfg->cef_homepage, sizeof cfg->cef_homepage, "");
+    copy_str(cfg->cef_user_agent, sizeof cfg->cef_user_agent, "");
+    copy_str(cfg->cef_proxy, sizeof cfg->cef_proxy, "");
+    copy_str(cfg->cef_log_severity, sizeof cfg->cef_log_severity, "warning");
+    copy_str(cfg->cef_cache_path, sizeof cfg->cef_cache_path, "");
+    copy_str(cfg->cef_background, sizeof cfg->cef_background, "#ffffff");
     copy_str(cfg->display_connector, sizeof cfg->display_connector, "auto");
     copy_str(cfg->display_mode, sizeof cfg->display_mode, "preferred");
     cfg->display_scale = 1.0f;
@@ -369,6 +380,35 @@ static void apply_json(CtConfig *cfg, const cJSON *root)
             copy_str(cfg->cef_library, sizeof cfg->cef_library, s);
         if ((s = js_str(sec, "resources", NULL)))
             copy_str(cfg->cef_resources, sizeof cfg->cef_resources, s);
+        cfg->cef_toolbar = js_bool(sec, "toolbar", cfg->cef_toolbar);
+        cfg->cef_toolbar_height =
+            (int)js_num(sec, "toolbar_height", cfg->cef_toolbar_height);
+        if (cfg->cef_toolbar_height < 0)
+            cfg->cef_toolbar_height = 0;
+        if (cfg->cef_toolbar_height > 120)
+            cfg->cef_toolbar_height = 120;
+        cfg->cef_popup_panes =
+            js_bool(sec, "popup_panes", cfg->cef_popup_panes);
+        cfg->cef_wheel_reverse =
+            js_bool(sec, "mouse_wheel_reverse", cfg->cef_wheel_reverse);
+        cfg->cef_wheel_step = (float)js_num(
+            sec, "mouse_wheel_step", (double)cfg->cef_wheel_step);
+        if (cfg->cef_wheel_step < 1.0f)
+            cfg->cef_wheel_step = 1.0f;
+        if (cfg->cef_wheel_step > 200.0f)
+            cfg->cef_wheel_step = 200.0f;
+        if ((s = js_str(sec, "homepage", NULL)))
+            copy_str(cfg->cef_homepage, sizeof cfg->cef_homepage, s);
+        if ((s = js_str(sec, "user_agent", NULL)))
+            copy_str(cfg->cef_user_agent, sizeof cfg->cef_user_agent, s);
+        if ((s = js_str(sec, "proxy", NULL)))
+            copy_str(cfg->cef_proxy, sizeof cfg->cef_proxy, s);
+        if ((s = js_str(sec, "log_severity", NULL)))
+            copy_str(cfg->cef_log_severity, sizeof cfg->cef_log_severity, s);
+        if ((s = js_str(sec, "cache_path", NULL)))
+            copy_str(cfg->cef_cache_path, sizeof cfg->cef_cache_path, s);
+        if ((s = js_str(sec, "background", NULL)))
+            copy_str(cfg->cef_background, sizeof cfg->cef_background, s);
     }
 
     sec = cJSON_GetObjectItemCaseSensitive(root, "display");

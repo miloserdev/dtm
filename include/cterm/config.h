@@ -26,6 +26,17 @@ typedef struct CtConfig {
     char cef_root[512];         /* CEF distro root; empty: ./cef */
     char cef_library[512];      /* full path to libcef.so; empty: derive */
     char cef_resources[512];    /* resources dir; empty: derive */
+    bool cef_toolbar;           /* address/back/forward toolbar */
+    int cef_toolbar_height;     /* toolbar height in px */
+    bool cef_popup_panes;       /* window.open -> pane beside the browser */
+    bool cef_wheel_reverse;     /* invert wheel scrolling direction */
+    float cef_wheel_step;       /* scroll pixels per wheel line */
+    char cef_homepage[512];     /* url for cef panes opened without one */
+    char cef_user_agent[256];   /* empty: browser default */
+    char cef_proxy[256];        /* e.g. socks5://127.0.0.1:9050; empty: none */
+    char cef_log_severity[16];  /* verbose|info|warning|error|disable */
+    char cef_cache_path[512];   /* empty: /tmp/cterm-cef-<pid> */
+    char cef_background[32];    /* #rrggbb[aa] page background */
     char display_connector[64]; /* auto or DP-1/eDP-1/... */
     char display_mode[64];      /* preferred, max, or WxH[@R] */
     float display_scale;        /* UI/font scale for fb/dri output */

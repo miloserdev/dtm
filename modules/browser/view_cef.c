@@ -22,6 +22,10 @@ typedef struct {
     bool addr_active;
     int addr_pos;
     char status[256];
+    bool show_toolbar;
+    int th;
+    bool wheel_reverse;
+    float wheel_step;
 } CefView;
 
 /* ------------------------------------------------------------- callbacks */
@@ -91,7 +95,9 @@ static void on_status(void *user, const char *text)
 
 static int toolbar_h(CefView *v)
 {
-    return v->content.h >= TOOLBAR_H + 40 ? TOOLBAR_H : 0;
+    if (!v->show_toolbar)
+        return 0;
+    return v->content.h >= (float)(v->th + 40) ? v->th : 0;
 }
 
 static CtRect browser_rect(CefView *v)
@@ -220,7 +226,12 @@ static bool cv_key(CtPaneView *view, uint32_t keysym, uint8_t mods,
                          !(mods & (CT_MOD_CTRL | CT_MOD_ALT | CT_MOD_SUPER));
             if (plain)
                 return false; /* text arrives via cv_text */
-            return true;      /* consume shortcuts while editing */
+            /* shortcuts (Alt+Left/Right, Ctrl+R, ...) navigate: leave the
+             * address bar and let the browser handle them */
+            v->addr_active = false;
+            if (v->host->redraw)
+                v->host->redraw(v->host->user);
+            return ct_cef_key(v->b, keysym, mods, pressed, repeat);
         }
         }
     }
@@ -271,13 +282,16 @@ static void cv_mouse(CtPaneView *view, CtMouseAction action, int button, int x,
     if (ly < th) {
         if (action != CT_MOUSE_PRESS)
             return;
-        if (lx >= 2 && lx < 26)
+        if (lx >= 2 && lx < 26) {
+            v->addr_active = false;
             ct_cef_command(v->b, "back");
-        else if (lx >= 28 && lx < 52)
+        } else if (lx >= 28 && lx < 52) {
+            v->addr_active = false;
             ct_cef_command(v->b, "forward");
-        else if (lx >= 54 && lx < 78)
+        } else if (lx >= 54 && lx < 78) {
+            v->addr_active = false;
             ct_cef_command(v->b, "reload");
-        else {
+        } else {
             v->addr_active = true;
             v->addr_pos = (int)strlen(v->address);
         }
@@ -285,6 +299,9 @@ static void cv_mouse(CtPaneView *view, CtMouseAction action, int button, int x,
             v->host->redraw(v->host->user);
         return;
     }
+    /* clicking the page leaves address editing, so navigation events update
+     * the address bar again */
+    v->addr_active = false;
     ct_cef_mouse(v->b, (int)action, button, lx, ly - th, mods, clicks);
 }
 
@@ -296,7 +313,10 @@ static void cv_scroll(CtPaneView *view, int lines, int x, int y)
     int th = toolbar_h(v);
     if (ly < th)
         return;
-    ct_cef_wheel(v->b, lx, ly - th, 0.0f, (float)-lines * 20.0f);
+    float dy = (float)-lines * v->wheel_step;
+    if (v->wheel_reverse)
+        dy = -dy;
+    ct_cef_wheel(v->b, lx, ly - th, 0.0f, dy);
 }
 
 /* ----------------------------------------------------------------- view */
@@ -410,7 +430,10 @@ static void cv_navigate(CtPaneView *view, const char *url)
 static void cv_command(CtPaneView *view, const char *cmd)
 {
     CefView *v = view->impl;
+    v->addr_active = false;
     ct_cef_command(v->b, cmd);
+    if (v->host->redraw)
+        v->host->redraw(v->host->user);
 }
 
 static const char *cv_title(CtPaneView *view)
@@ -449,7 +472,6 @@ static const CtViewVtbl k_cef_vtbl = {
 CtPaneView *ct_view_cef_new(CtViewHost *host, const char *arg,
                             const CtConfig *cfg, char *err, size_t errsz)
 {
-    (void)cfg;
     CefView *v = calloc(1, sizeof *v);
     CtPaneView *view = calloc(1, sizeof *view);
     if (!v || !view) {
@@ -462,6 +484,12 @@ CtPaneView *ct_view_cef_new(CtViewHost *host, const char *arg,
     view->vt = &k_cef_vtbl;
     view->impl = v;
     view->host = host;
+    v->show_toolbar = !cfg || cfg->cef_toolbar;
+    v->th = (cfg && cfg->cef_toolbar_height > 0) ? cfg->cef_toolbar_height
+                                                 : TOOLBAR_H;
+    v->wheel_reverse = cfg && cfg->cef_wheel_reverse;
+    v->wheel_step = (cfg && cfg->cef_wheel_step > 0.0f) ? cfg->cef_wheel_step
+                                                        : 20.0f;
 
     CtBrowserCallbacks cb = {
         .on_frame = on_frame,
@@ -470,7 +498,10 @@ CtPaneView *ct_view_cef_new(CtViewHost *host, const char *arg,
         .on_status = on_status,
         .on_popup = on_popup,
     };
-    v->b = ct_cef_spawn(arg && *arg ? arg : NULL, &cb, v, err, errsz);
+    const char *url = (arg && *arg) ? arg : NULL;
+    if (!url && cfg && cfg->cef_homepage[0])
+        url = cfg->cef_homepage;
+    v->b = ct_cef_spawn(url, &cb, v, err, errsz);
     if (!v->b) {
         free(v);
         free(view);

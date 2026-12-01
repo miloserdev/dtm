@@ -64,6 +64,34 @@ static const CtConfig *g_cef_cfg;
 static int g_argc;
 static char **g_argv;
 static pthread_t g_cef_thread;
+
+static int cef_log_severity_cfg(void)
+{
+    const char *s = g_cef_cfg ? g_cef_cfg->cef_log_severity : NULL;
+    if (!s || !*s)
+        return LOGSEVERITY_WARNING;
+    if (!strcasecmp(s, "verbose") || !strcasecmp(s, "debug"))
+        return LOGSEVERITY_VERBOSE;
+    if (!strcasecmp(s, "info"))
+        return LOGSEVERITY_INFO;
+    if (!strcasecmp(s, "error"))
+        return LOGSEVERITY_ERROR;
+    if (!strcasecmp(s, "disable") || !strcasecmp(s, "none") ||
+        !strcasecmp(s, "off"))
+        return LOGSEVERITY_DISABLE;
+    if (!strcasecmp(s, "default"))
+        return LOGSEVERITY_DEFAULT;
+    return LOGSEVERITY_WARNING;
+}
+
+/* 0xAARRGGBB for CEF */
+static uint32_t cef_bg_color_cfg(void)
+{
+    CtColor c = ct_color_hex(g_cef_cfg ? g_cef_cfg->cef_background : NULL,
+                             CT_RGB(255, 255, 255));
+    return ((uint32_t)c.a << 24) | ((uint32_t)c.r << 16) |
+           ((uint32_t)c.g << 8) | (uint32_t)c.b;
+}
 static pthread_mutex_t g_init_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_init_cond = PTHREAD_COND_INITIALIZER;
 static int g_cef_state; /* 0 none, 1 starting, 2 ready, 3 failed */
@@ -322,7 +350,14 @@ static void app_on_before_cmdline(struct _cef_app_t *self,
         p_str_conv("ozone-platform", 14, &name);
         p_str_conv("headless", 8, &value);
         command_line->append_switch_with_value(command_line, &name, &value);
-
+    }
+    if (g_cef_cfg && g_cef_cfg->cef_proxy[0]) {
+        cef_string_t name, value;
+        memset(&name, 0, sizeof name);
+        memset(&value, 0, sizeof value);
+        p_str_conv("proxy-server", 12, &name);
+        p_str_conv(g_cef_cfg->cef_proxy, strlen(g_cef_cfg->cef_proxy), &value);
+        command_line->append_switch_with_value(command_line, &name, &value);
     }
 }
 
@@ -398,11 +433,17 @@ static void *cef_thread_main(void *arg)
     settings->windowless_rendering_enabled = 1;
     settings->external_message_pump = 0;
     settings->multi_threaded_message_loop = 0;
-    settings->log_severity = LOGSEVERITY_WARNING;
-    settings->background_color = 0xffffffff;
-    char cache[300];
-    snprintf(cache, sizeof cache, "/tmp/cterm-cef-%d", (int)getpid());
+    settings->log_severity = cef_log_severity_cfg();
+    settings->background_color = cef_bg_color_cfg();
+    char cache[700];
+    if (g_cef_cfg && g_cef_cfg->cef_cache_path[0])
+        snprintf(cache, sizeof cache, "%.680s", g_cef_cfg->cef_cache_path);
+    else
+        snprintf(cache, sizeof cache, "/tmp/cterm-cef-%d", (int)getpid());
     p_str_conv(cache, strlen(cache), &settings->root_cache_path);
+    if (g_cef_cfg && g_cef_cfg->cef_user_agent[0])
+        p_str_conv(g_cef_cfg->cef_user_agent,
+                   strlen(g_cef_cfg->cef_user_agent), &settings->user_agent);
     p_str_conv(cef_res_path, strlen(cef_res_path),
                &settings->resources_dir_path);
     char locales[700];
@@ -809,7 +850,7 @@ static int lh_on_before_popup(struct _cef_life_span_handler_t *self,
     CtCefBrowser *b = ((MyLH *)self)->b;
     /* Never create a separate OS window: cancel and, for real clicks, hand
      * the URL to the app so it can open a pane next to this one. */
-    if (user_gesture) {
+    if (user_gesture && (!g_cef_cfg || g_cef_cfg->cef_popup_panes)) {
         pthread_mutex_lock(&b->lock);
         str16_to_utf8(target_url, b->popup_url, sizeof b->popup_url);
         b->popup_dirty = b->popup_url[0] != '\0';
@@ -972,7 +1013,7 @@ CtCefBrowser *ct_cef_spawn(const char *url, const CtBrowserCallbacks *cb,
     winfo->bounds.width = b->w;
     winfo->bounds.height = b->h;
     bset->size = sizeof *bset;
-    bset->background_color = 0xffffffff;
+    bset->background_color = cef_bg_color_cfg();
 
     cef_string_t url_s;
     str_to_cef(url && *url ? url : "about:blank", &url_s);
