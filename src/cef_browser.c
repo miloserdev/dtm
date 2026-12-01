@@ -344,17 +344,23 @@ int ct_cef_subprocess(int argc, char **argv)
 {
     g_argc = argc;
     g_argv = argv;
-    char err[256];
-    if (!cef_resolve_paths(err, sizeof err))
+    /* Minimal child path: the switches are inherited from the parent's
+     * command line, so no app handler is needed here. Only dlopen, the API
+     * hash lock-in and execute_process run in subprocesses. */
+    const char *lib = getenv("CTERM_CEF_LIBRARY");
+    if (!lib || !*lib)
+        lib = "./cef/libcef.so";
+    void *h = dlopen(lib, RTLD_NOW | RTLD_GLOBAL);
+    if (!h)
         return -1;
+    fn_cef_api_hash hash = (fn_cef_api_hash)dlsym(h, "cef_api_hash");
+    fn_cef_execute_process exec =
+        (fn_cef_execute_process)dlsym(h, "cef_execute_process");
+    if (!hash || !exec)
+        return -1;
+    hash(CEF_API_VERSION, 0);
     cef_main_args_t args = {argc, argv};
-    MyApp *app = calloc(1, sizeof *app);
-    INIT_BASE(app, app, app);
-    app->app.on_before_command_line_processing = app_on_before_cmdline;
-    app_add(&app->app.base);
-    int rc = p_execute_process(&args, &app->app, NULL);
-    app_release(&app->app.base);
-    /* keep libcef mapped: CEF threads may still be running */
+    int rc = exec(&args, NULL, NULL);
     return rc;
 }
 
@@ -698,7 +704,8 @@ static void lh_on_after_created(struct _cef_life_span_handler_t *self,
     }
     if (url[0])
         ct_cef_navigate(b, url);
-    browser->base.release(&browser->base);
+    /* keep CEF's reference: b->browser owns it and it is released in
+     * on_before_close */
 }
 
 static void lh_on_before_close(struct _cef_life_span_handler_t *self,
@@ -909,7 +916,8 @@ void ct_cef_destroy(CtCefBrowser *b)
         cef_browser_host_t *host = browser->get_host(browser);
         if (host)
             host->close_browser(host, 1);
-        browser->base.release(&browser->base);
+        /* the reference kept in on_after_created is released by
+         * on_before_close */
     }
     /* Wait for the CEF thread to finish on_before_close so no callback can
      * touch b afterwards. If the CEF UI thread is wedged, leak the browser
