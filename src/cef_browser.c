@@ -1,16 +1,17 @@
 #include "cterm/cef_browser.h"
-#include "cterm/keymap.h"
 #include "cterm/input.h"
+#include "cterm/keymap.h"
 #include "cterm/pane.h"
 
 #ifdef CTERM_HAVE_CEF
 
 #include "include/cef_api_versions.h"
-#define CEF_API_VERSION CEF_API_VERSION_LAST
+#define CEF_API_VERSION CEF_API_VERSION_999999
 
 #include "include/capi/cef_app_capi.h"
 #include "include/capi/cef_browser_capi.h"
 #include "include/capi/cef_client_capi.h"
+#include "include/capi/cef_command_line_capi.h"
 #include "include/capi/cef_display_handler_capi.h"
 #include "include/capi/cef_frame_capi.h"
 #include "include/capi/cef_life_span_handler_capi.h"
@@ -20,56 +21,124 @@
 #include "include/internal/cef_string_types.h"
 #include "include/internal/cef_types.h"
 #include "include/internal/cef_types_geometry.h"
-#include "include/internal/cef_types_input.h"
+#include "include/internal/cef_types.h"
 #include "include/internal/cef_types_linux.h"
 
 #include <dlfcn.h>
+#include <stdatomic.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+typedef const char *(*fn_cef_api_hash)(int, int);
 typedef int (*fn_cef_execute_process)(const cef_main_args_t *, cef_app_t *,
                                       void *);
 typedef int (*fn_cef_initialize)(const cef_main_args_t *, const cef_settings_t *,
                                  cef_app_t *, void *);
 typedef void (*fn_cef_shutdown)(void);
 typedef void (*fn_cef_do_message_loop_work)(void);
-typedef int (*fn_cef_string_utf8_set)(const char *, size_t, cef_string_t *,
-                                      int);
+typedef int (*fn_utf8_to_utf16)(const char *, size_t, cef_string_t *);
 typedef int (*fn_utf16_to_utf8)(const char16_t *, size_t, cef_string_utf8_t *);
-typedef void (*fn_userfree_free)(char *);
 typedef cef_browser_t *(*fn_create_browser_sync)(
     const cef_window_info_t *, cef_client_t *, const cef_string_t *,
     const cef_browser_settings_t *, cef_dictionary_value_t *,
     cef_request_context_t *);
 
 static void *cef_lib;
+static fn_cef_api_hash p_api_hash;
 static fn_cef_execute_process p_execute_process;
 static fn_cef_initialize p_initialize;
 static fn_cef_shutdown p_shutdown;
 static fn_cef_do_message_loop_work p_do_work;
-static fn_cef_string_utf8_set p_str_set;
-static fn_create_browser_sync p_create_sync;
+static fn_utf8_to_utf16 p_str_conv;
 static fn_utf16_to_utf8 p_utf16_to_utf8;
-static fn_userfree_free p_userfree_free;
+static fn_create_browser_sync p_create_sync;
 static bool cef_ok;
 static char cef_lib_path[512];
 static char cef_res_path[512];
+
+typedef struct { cef_app_t app; atomic_int rc; } MyApp;
+typedef struct {
+    cef_client_t client;
+    atomic_int rc;
+    struct CtCefBrowser *b;
+} MyClient;
+typedef struct {
+    cef_render_handler_t rh;
+    atomic_int rc;
+    struct CtCefBrowser *b;
+} MyRH;
+typedef struct {
+    cef_display_handler_t dh;
+    atomic_int rc;
+    struct CtCefBrowser *b;
+} MyDH;
+typedef struct {
+    cef_life_span_handler_t lh;
+    atomic_int rc;
+    struct CtCefBrowser *b;
+} MyLH;
+typedef struct {
+    cef_load_handler_t loh;
+    atomic_int rc;
+    struct CtCefBrowser *b;
+} MyLOH;
 
 struct CtCefBrowser {
     CtBrowserCallbacks cb;
     void *user;
     cef_browser_t *browser;
-    cef_client_t *client;      /* owned; freed from on_before_close */
-    cef_render_handler_t *rh;
-    cef_display_handler_t *dh;
-    cef_life_span_handler_t *lh;
-    cef_load_handler_t *loh;
+    MyClient *client;
+    MyRH *rh;
+    MyDH *dh;
+    MyLH *lh;
+    MyLOH *loh;
     int w, h;
     bool closing;
-    bool created;
+    bool client_closed;
+    struct CtCefBrowser *next;
 };
+
+#define RC_FUNCS(NAME, TYPE)                                                  \
+    static void CEF_CALLBACK NAME##_add(cef_base_ref_counted_t *s)            \
+    {                                                                         \
+        atomic_fetch_add(&((TYPE *)s)->rc, 1);                                \
+    }                                                                         \
+    static int CEF_CALLBACK NAME##_release(cef_base_ref_counted_t *s)         \
+    {                                                                         \
+        TYPE *w = (TYPE *)s;                                                  \
+        if (atomic_fetch_sub(&w->rc, 1) - 1 == 0) {                           \
+            free(w);                                                          \
+            return 1;                                                         \
+        }                                                                     \
+        return 0;                                                             \
+    }                                                                         \
+    static int CEF_CALLBACK NAME##_has_one(cef_base_ref_counted_t *s)         \
+    {                                                                         \
+        return atomic_load(&((TYPE *)s)->rc) == 1;                            \
+    }                                                                         \
+    static int CEF_CALLBACK NAME##_has_at_least_one(cef_base_ref_counted_t *s) \
+    {                                                                         \
+        return atomic_load(&((TYPE *)s)->rc) >= 1;                            \
+    }
+
+RC_FUNCS(app, MyApp)
+RC_FUNCS(client, MyClient)
+RC_FUNCS(rh, MyRH)
+RC_FUNCS(dh, MyDH)
+RC_FUNCS(lh, MyLH)
+RC_FUNCS(loh, MyLOH)
+
+#define INIT_BASE(TYPE, WRAP, NAME)                                           \
+    do {                                                                      \
+        (WRAP)->TYPE.base.size = sizeof((WRAP)->TYPE);                        \
+        (WRAP)->TYPE.base.add_ref = NAME##_add;                               \
+        (WRAP)->TYPE.base.release = NAME##_release;                           \
+        (WRAP)->TYPE.base.has_one_ref = NAME##_has_one;                       \
+        (WRAP)->TYPE.base.has_at_least_one_ref = NAME##_has_at_least_one;     \
+        atomic_store(&(WRAP)->rc, 1);                                         \
+    } while (0)
 
 /* ------------------------------------------------------------- dlopen glue */
 
@@ -100,90 +169,57 @@ static bool cef_resolve_paths(char *err, size_t errsz)
                  cef_lib_path, dlerror());
         return false;
     }
+    p_api_hash = (fn_cef_api_hash)dlsym(cef_lib, "cef_api_hash");
     p_execute_process =
         (fn_cef_execute_process)dlsym(cef_lib, "cef_execute_process");
     p_initialize = (fn_cef_initialize)dlsym(cef_lib, "cef_initialize");
     p_shutdown = (fn_cef_shutdown)dlsym(cef_lib, "cef_shutdown");
     p_do_work =
         (fn_cef_do_message_loop_work)dlsym(cef_lib, "cef_do_message_loop_work");
-    p_str_set =
-        (fn_cef_string_utf8_set)dlsym(cef_lib, "cef_string_utf8_set");
-    p_create_sync = (fn_create_browser_sync)dlsym(
-        cef_lib, "cef_browser_host_create_browser_sync");
+    p_str_conv =
+        (fn_utf8_to_utf16)dlsym(cef_lib, "cef_string_utf8_to_utf16");
     p_utf16_to_utf8 =
         (fn_utf16_to_utf8)dlsym(cef_lib, "cef_string_utf16_to_utf8");
-    p_userfree_free =
-        (fn_userfree_free)dlsym(cef_lib, "cef_string_userfree_utf8_free");
-    if (!p_execute_process || !p_initialize || !p_shutdown || !p_do_work ||
-        !p_str_set || !p_create_sync || !p_utf16_to_utf8 ||
-        !p_userfree_free) {
+    p_create_sync = (fn_create_browser_sync)dlsym(
+        cef_lib, "cef_browser_host_create_browser_sync");
+    if (!p_api_hash || !p_execute_process || !p_initialize || !p_shutdown ||
+        !p_do_work || !p_str_conv || !p_utf16_to_utf8 || !p_create_sync) {
         snprintf(err, errsz, "%s is missing CEF exports", cef_lib_path);
         dlclose(cef_lib);
         cef_lib = NULL;
         return false;
     }
+    /* Lock in the API version before any other CEF call. */
+    p_api_hash(CEF_API_VERSION, 0);
     return true;
 }
 
 /* ------------------------------------------------------------------ app */
 
-/* This CEF build was compiled with the full internal base layout (10 slots,
- * 80 bytes) while the shipped capi headers document 5 slots. Allocate every
- * struct with the extended base at offset 0 and the capi struct mirrored at
- * offset 40, so the callback members land where the library expects them. */
-typedef struct {
-    size_t size;
-    void(CEF_CALLBACK *add_ref)(void *);
-    int(CEF_CALLBACK *release)(void *);
-    int(CEF_CALLBACK *has_one_ref)(void *);
-    int(CEF_CALLBACK *has_at_least_one_ref)(void *);
-    void(CEF_CALLBACK *x1)(void *);
-    void(CEF_CALLBACK *x2)(void *);
-    void(CEF_CALLBACK *x3)(void *);
-    void(CEF_CALLBACK *x4)(void *);
-    void(CEF_CALLBACK *x5)(void *);
-} cef_base_x_t;
-
-static void CEF_CALLBACK base_add_ref(cef_base_ref_counted_t *self)
+static void app_on_before_cmdline(struct _cef_app_t *self,
+                                  const cef_string_t *process_type,
+                                  cef_command_line_t *command_line)
 {
     (void)self;
-}
+    (void)process_type;
+    static const char *const switches[] = {
+        "in-process-gpu",
+    };
+    for (size_t i = 0; i < sizeof switches / sizeof switches[0]; i++) {
+        cef_string_t sw;
+        memset(&sw, 0, sizeof sw);
+        p_str_conv(switches[i], strlen(switches[i]), &sw);
+        command_line->append_switch(command_line, &sw);
+    }
+    {
+        cef_string_t name, value;
+        memset(&name, 0, sizeof name);
+        memset(&value, 0, sizeof value);
+        p_str_conv("disable-features", 16, &name);
+        p_str_conv("WebContentsForceDark,AutoDarkMode", 34, &value);
+        command_line->append_switch_with_value(command_line, &name, &value);
 
-static int CEF_CALLBACK base_release(cef_base_ref_counted_t *self)
-{
-    (void)self;
-    return 1;
-}
-
-static int CEF_CALLBACK base_has_one_ref(cef_base_ref_counted_t *self)
-{
-    (void)self;
-    return 1;
-}
-
-static int CEF_CALLBACK base_has_at_least_one_ref(cef_base_ref_counted_t *self)
-{
-    (void)self;
-    return 1;
-}
-
-static void *alloc_struct(size_t capi_size)
-{
-    void *p = calloc(1, capi_size + 40);
-    if (!p)
-        return NULL;
-    cef_base_x_t *bx = p;
-    bx->size = sizeof *bx;
-    bx->add_ref = (void *)base_add_ref;
-    bx->release = (void *)base_release;
-    bx->has_one_ref = (void *)base_has_one_ref;
-    bx->has_at_least_one_ref = (void *)base_has_at_least_one_ref;
-    bx->x1 = (void *)base_add_ref;
-    bx->x2 = (void *)base_add_ref;
-    bx->x3 = (void *)base_add_ref;
-    bx->x4 = (void *)base_add_ref;
-    bx->x5 = (void *)base_add_ref;
-    return p;
+    }
 }
 
 int ct_cef_subprocess(int argc, char **argv)
@@ -192,9 +228,12 @@ int ct_cef_subprocess(int argc, char **argv)
     if (!cef_resolve_paths(err, sizeof err))
         return -1;
     cef_main_args_t args = {argc, argv};
-    cef_app_t *app = alloc_struct(sizeof *app);
-    int rc = p_execute_process(&args, app, NULL);
-    free(app);
+    MyApp *app = calloc(1, sizeof *app);
+    INIT_BASE(app, app, app);
+    app->app.on_before_command_line_processing = app_on_before_cmdline;
+    app_add(&app->app.base);
+    int rc = p_execute_process(&args, &app->app, NULL);
+    app_release(&app->app.base);
     dlclose(cef_lib);
     cef_lib = NULL;
     return rc;
@@ -208,33 +247,30 @@ bool ct_cef_init(char *err, size_t errsz)
         return false;
 
     cef_main_args_t args = {0, NULL};
-    cef_app_t *app = alloc_struct(sizeof *app);
+    MyApp *app = calloc(1, sizeof *app);
+    INIT_BASE(app, app, app);
+    app->app.on_before_command_line_processing = app_on_before_cmdline;
 
     cef_settings_t settings;
     memset(&settings, 0, sizeof settings);
     settings.size = sizeof settings;
     settings.no_sandbox = getenv("CTERM_CEF_SANDBOX") ? 0 : 1;
     settings.windowless_rendering_enabled = 1;
-    settings.external_message_pump = 1;
+    settings.external_message_pump = 0;
     settings.multi_threaded_message_loop = 0;
     settings.log_severity = LOGSEVERITY_WARNING;
     settings.background_color = 0xffffffff;
-    p_str_set(cef_res_path, strlen(cef_res_path), &settings.resources_dir_path,
-              1);
+    p_str_conv(cef_res_path, strlen(cef_res_path),
+               &settings.resources_dir_path);
     char locales[600];
     snprintf(locales, sizeof locales, "%s/locales", cef_res_path);
-    p_str_set(locales, strlen(locales), &settings.locales_dir_path, 1);
+    p_str_conv(locales, strlen(locales), &settings.locales_dir_path);
 
-    typedef int (*fn_api_version)(void);
-    fn_api_version pav = (fn_api_version)dlsym(cef_lib, "cef_api_version");
-    CT_LOG("cef: lib api version %d (padded structs)", pav ? pav() : -999);
-
-    int rc = p_initialize(&args, &settings, app, NULL);
+    int rc = p_initialize(&args, &settings, &app->app, NULL);
     if (rc < 0) {
-        snprintf(err, errsz, "cef_initialize failed (rc %d); see CEF log", rc);
+        snprintf(err, errsz, "cef_initialize failed (rc %d); see debug.log", rc);
         return false;
     }
-    free(app);
     cef_ok = true;
     CT_LOG("cef: initialized (lib=%s resources=%s)", cef_lib_path,
            cef_res_path);
@@ -249,10 +285,13 @@ void ct_cef_shutdown(void)
     cef_ok = false;
 }
 
+static CtCefBrowser *g_browsers;
+
 void ct_cef_pump(void)
 {
-    if (cef_ok)
-        p_do_work();
+    if (!cef_ok)
+        return;
+    p_do_work();
 }
 
 /* --------------------------------------------------------------- handlers */
@@ -265,8 +304,21 @@ static void str16_to_utf8(const cef_string_t *src, char *out, size_t outsz)
     memset(&u8, 0, sizeof u8);
     if (p_utf16_to_utf8(src->str, src->length, &u8) && u8.str) {
         snprintf(out, outsz, "%s", u8.str);
-        p_userfree_free(u8.str);
+        if (u8.dtor)
+            u8.dtor(u8.str);
     }
+}
+
+static void rh_get_view_rect(struct _cef_render_handler_t *self,
+                             struct _cef_browser_t *browser,
+                             cef_rect_t *rect)
+{
+    (void)browser;
+    CtCefBrowser *b = ((MyRH *)self)->b;
+    rect->x = 0;
+    rect->y = 0;
+    rect->width = b->w > 0 ? b->w : 800;
+    rect->height = b->h > 0 ? b->h : 600;
 }
 
 static int rh_get_screen_point(struct _cef_render_handler_t *self,
@@ -307,38 +359,20 @@ static void rh_on_popup_size(struct _cef_render_handler_t *self,
     (void)rect;
 }
 
-#define WRAP_OF_CLIENT(c) \
-    ((CtCefBrowser *)((char *)(c)-offsetof(CtCefBrowser, client)))
-#define WRAP_OF_RH(r) ((CtCefBrowser *)((char *)(r)-offsetof(CtCefBrowser, rh)))
-#define WRAP_OF_DH(d) ((CtCefBrowser *)((char *)(d)-offsetof(CtCefBrowser, dh)))
-#define WRAP_OF_LH(l) ((CtCefBrowser *)((char *)(l)-offsetof(CtCefBrowser, lh)))
-#define WRAP_OF_LOH(o) ((CtCefBrowser *)((char *)(o)-offsetof(CtCefBrowser, loh)))
-
-static void rh_get_view_rect2(struct _cef_render_handler_t *self,
-                              struct _cef_browser_t *browser,
-                              cef_rect_t *rect)
+static void rh_on_paint(struct _cef_render_handler_t *self,
+                        struct _cef_browser_t *browser,
+                        cef_paint_element_type_t type, size_t dirtyRectsCount,
+                        const cef_rect_t *dirtyRects, const void *buffer,
+                        int width, int height)
 {
-    (void)browser;
-    CtCefBrowser *b = WRAP_OF_RH(self);
-    rect->x = 0;
-    rect->y = 0;
-    rect->width = b->w > 0 ? b->w : 800;
-    rect->height = b->h > 0 ? b->h : 600;
-}
-
-static void rh_on_paint2(struct _cef_render_handler_t *self,
-                         struct _cef_browser_t *browser,
-                         cef_paint_element_type_t type, size_t dirtyRectsCount,
-                         const cef_rect_t *dirtyRects, const void *buffer,
-                         int width, int height)
-{
-    (void)self;
-    (void)browser;
     (void)dirtyRectsCount;
     (void)dirtyRects;
+    CtCefBrowser *b = ((MyRH *)self)->b;
+
+    if (browser)
+        browser->base.release(&browser->base);
     if (type != PET_VIEW || !buffer || width <= 0 || height <= 0)
         return;
-    CtCefBrowser *b = WRAP_OF_RH(self);
     if (b->closing || !b->cb.on_frame)
         return;
     const uint8_t *bgra = buffer;
@@ -361,42 +395,43 @@ static void dh_on_address_change(struct _cef_display_handler_t *self,
                                  struct _cef_frame_t *frame,
                                  const cef_string_t *url)
 {
-    (void)browser;
-    CtCefBrowser *b = WRAP_OF_DH(self);
-    if (!frame || frame->is_main(frame) != 1)
-        return;
+    CtCefBrowser *b = ((MyDH *)self)->b;
     char buf[1024] = {0};
     str16_to_utf8(url, buf, sizeof buf);
+    if (frame) {
+        int main = frame->is_main(frame);
+        frame->base.release(&frame->base);
+        if (!main)
+            goto done;
+    }
     if (b->cb.on_address && buf[0])
         b->cb.on_address(b->user, buf);
+done:
+    if (browser)
+        browser->base.release(&browser->base);
 }
 
 static void dh_on_title_change(struct _cef_display_handler_t *self,
                                struct _cef_browser_t *browser,
                                const cef_string_t *title)
 {
-    (void)browser;
-    CtCefBrowser *b = WRAP_OF_DH(self);
+    CtCefBrowser *b = ((MyDH *)self)->b;
     char buf[1024] = {0};
     str16_to_utf8(title, buf, sizeof buf);
     if (b->cb.on_title && buf[0])
         b->cb.on_title(b->user, buf);
+    if (browser)
+        browser->base.release(&browser->base);
 }
 
 static void lh_on_before_close(struct _cef_life_span_handler_t *self,
                                struct _cef_browser_t *browser)
 {
-    (void)browser;
-    CtCefBrowser *b = WRAP_OF_LH(self);
-    free(b->rh);
-    free(b->dh);
-    free(b->loh);
-    free(b->client);
-    b->rh = NULL;
-    b->dh = NULL;
-    b->loh = NULL;
-    b->client = NULL;
+    CtCefBrowser *b = ((MyLH *)self)->b;
+    b->client_closed = true;
     b->browser = NULL;
+    if (browser)
+        browser->base.release(&browser->base);
 }
 
 static void loh_on_load_error(struct _cef_load_handler_t *self,
@@ -406,36 +441,48 @@ static void loh_on_load_error(struct _cef_load_handler_t *self,
                               const cef_string_t *errorText,
                               const cef_string_t *failedUrl)
 {
-    (void)browser;
-    (void)frame;
-    (void)errorCode;
-    (void)failedUrl;
-    CtCefBrowser *b = WRAP_OF_LOH(self);
+    CtCefBrowser *b = ((MyLOH *)self)->b;
     char buf[1024] = {0};
     str16_to_utf8(errorText, buf, sizeof buf);
     if (b->cb.on_status && buf[0])
         b->cb.on_status(b->user, buf);
+    if (frame)
+        frame->base.release(&frame->base);
+    if (browser)
+        browser->base.release(&browser->base);
 }
 
 static cef_render_handler_t *get_render_handler(struct _cef_client_t *self)
 {
-    return WRAP_OF_CLIENT(self)->rh;
+    MyRH *rh = ((MyClient *)self)->b->rh;
+    if (rh)
+        rh_add(&rh->rh.base);
+    return &rh->rh;
 }
 
 static cef_display_handler_t *get_display_handler(struct _cef_client_t *self)
 {
-    return WRAP_OF_CLIENT(self)->dh;
+    MyDH *dh = ((MyClient *)self)->b->dh;
+    if (dh)
+        dh_add(&dh->dh.base);
+    return &dh->dh;
 }
 
 static cef_life_span_handler_t *
 get_life_span_handler(struct _cef_client_t *self)
 {
-    return WRAP_OF_CLIENT(self)->lh;
+    MyLH *lh = ((MyClient *)self)->b->lh;
+    if (lh)
+        lh_add(&lh->lh.base);
+    return &lh->lh;
 }
 
 static cef_load_handler_t *get_load_handler(struct _cef_client_t *self)
 {
-    return WRAP_OF_CLIENT(self)->loh;
+    MyLOH *loh = ((MyClient *)self)->b->loh;
+    if (loh)
+        loh_add(&loh->loh.base);
+    return &loh->loh;
 }
 
 /* ---------------------------------------------------------------- browser */
@@ -444,7 +491,7 @@ static void str_to_cef(const char *s, cef_string_t *out)
 {
     memset(out, 0, sizeof *out);
     if (s)
-        p_str_set(s, strlen(s), out, 1);
+        p_str_conv(s, strlen(s), out);
 }
 
 CtCefBrowser *ct_cef_spawn(const char *url, const CtBrowserCallbacks *cb,
@@ -463,11 +510,11 @@ CtCefBrowser *ct_cef_spawn(const char *url, const CtBrowserCallbacks *cb,
     b->w = 800;
     b->h = 600;
 
-    b->client = alloc_struct(sizeof(cef_client_t));
-    b->rh = alloc_struct(sizeof(cef_render_handler_t));
-    b->dh = alloc_struct(sizeof(cef_display_handler_t));
-    b->lh = alloc_struct(sizeof(cef_life_span_handler_t));
-    b->loh = alloc_struct(sizeof(cef_load_handler_t));
+    b->client = calloc(1, sizeof *b->client);
+    b->rh = calloc(1, sizeof *b->rh);
+    b->dh = calloc(1, sizeof *b->dh);
+    b->lh = calloc(1, sizeof *b->lh);
+    b->loh = calloc(1, sizeof *b->loh);
     if (!b->client || !b->rh || !b->dh || !b->lh || !b->loh) {
         free(b->client);
         free(b->rh);
@@ -478,29 +525,36 @@ CtCefBrowser *ct_cef_spawn(const char *url, const CtBrowserCallbacks *cb,
         snprintf(err, errsz, "out of memory");
         return NULL;
     }
-    cef_client_t *cm = (cef_client_t *)((char *)b->client + 40);
-    cm->get_render_handler = get_render_handler;
-    cm->get_display_handler = get_display_handler;
-    cm->get_life_span_handler = get_life_span_handler;
-    cm->get_load_handler = get_load_handler;
+    b->client->b = b;
+    b->rh->b = b;
+    b->dh->b = b;
+    b->lh->b = b;
+    b->loh->b = b;
 
-    cef_render_handler_t *rm = (cef_render_handler_t *)((char *)b->rh + 40);
-    rm->get_view_rect = rh_get_view_rect2;
-    rm->get_screen_point = rh_get_screen_point;
-    rm->get_screen_info = rh_get_screen_info;
-    rm->on_popup_show = rh_on_popup_show;
-    rm->on_popup_size = rh_on_popup_size;
-    rm->on_paint = rh_on_paint2;
+    INIT_BASE(client, b->client, client);
+    INIT_BASE(rh, b->rh, rh);
+    INIT_BASE(dh, b->dh, dh);
+    INIT_BASE(lh, b->lh, lh);
+    INIT_BASE(loh, b->loh, loh);
 
-    cef_display_handler_t *dm = (cef_display_handler_t *)((char *)b->dh + 40);
-    dm->on_address_change = dh_on_address_change;
-    dm->on_title_change = dh_on_title_change;
+    b->client->client.get_render_handler = get_render_handler;
+    b->client->client.get_display_handler = get_display_handler;
+    b->client->client.get_life_span_handler = get_life_span_handler;
+    b->client->client.get_load_handler = get_load_handler;
 
-    cef_life_span_handler_t *lm = (cef_life_span_handler_t *)((char *)b->lh + 40);
-    lm->on_before_close = lh_on_before_close;
+    b->rh->rh.get_view_rect = rh_get_view_rect;
+    b->rh->rh.get_screen_point = rh_get_screen_point;
+    b->rh->rh.get_screen_info = rh_get_screen_info;
+    b->rh->rh.on_popup_show = rh_on_popup_show;
+    b->rh->rh.on_popup_size = rh_on_popup_size;
+    b->rh->rh.on_paint = rh_on_paint;
 
-    cef_load_handler_t *om = (cef_load_handler_t *)((char *)b->loh + 40);
-    om->on_load_error = loh_on_load_error;
+    b->dh->dh.on_address_change = dh_on_address_change;
+    b->dh->dh.on_title_change = dh_on_title_change;
+
+    b->lh->lh.on_before_close = lh_on_before_close;
+
+    b->loh->loh.on_load_error = loh_on_load_error;
 
     cef_window_info_t winfo;
     memset(&winfo, 0, sizeof winfo);
@@ -517,13 +571,28 @@ CtCefBrowser *ct_cef_spawn(const char *url, const CtBrowserCallbacks *cb,
     cef_string_t url_s;
     str_to_cef(url && *url ? url : "about:blank", &url_s);
 
-    b->browser = p_create_sync(&winfo, b->client, &url_s, &bset, NULL, NULL);
+    /* The client reference transfers to CEF; it is released when the
+     * browser closes (on_before_close marks client_closed). */
+    b->browser = p_create_sync(&winfo, &b->client->client, &url_s, &bset, NULL,
+                               NULL);
     if (!b->browser) {
-        snprintf(err, errsz, "cef_create_browser_sync failed");
-        ct_cef_destroy(b);
+        snprintf(err, errsz, "cef_browser_host_create_browser_sync failed");
+        client_release(&b->client->client.base);
+        b->client = NULL;
+        rh_release(&b->rh->rh.base);
+        dh_release(&b->dh->dh.base);
+        lh_release(&b->lh->lh.base);
+        loh_release(&b->loh->loh.base);
+        free(b);
         return NULL;
     }
-    b->created = true;
+    {
+        cef_browser_host_t *host = b->browser->get_host(b->browser);
+        if (host)
+            host->was_hidden(host, 0);
+    }
+    b->next = g_browsers;
+    g_browsers = b;
     if (b->cb.on_title)
         b->cb.on_title(b->user, url && *url ? url : "about:blank");
     return b;
@@ -533,6 +602,12 @@ void ct_cef_destroy(CtCefBrowser *b)
 {
     if (!b)
         return;
+    for (CtCefBrowser **p = &g_browsers; *p; p = &(*p)->next) {
+        if (*p == b) {
+            *p = b->next;
+            break;
+        }
+    }
     b->closing = true;
     memset(&b->cb, 0, sizeof b->cb);
     if (b->browser) {
@@ -541,15 +616,12 @@ void ct_cef_destroy(CtCefBrowser *b)
             host->close_browser(host, 1);
         b->browser = NULL;
     }
-    /* client/handlers are freed from on_before_close after close_browser;
-     * if the browser was never created there is no callback, free directly */
-    if (!b->created && b->client) {
-        free(b->rh);
-        free(b->dh);
-        free(b->lh);
-        free(b->loh);
-        free(b->client);
-    }
+    /* The client reference was transferred to CEF at browser creation and
+     * is released by CEF when the browser closes (on_before_close). */
+    rh_release(&b->rh->rh.base);
+    dh_release(&b->dh->dh.base);
+    lh_release(&b->lh->lh.base);
+    loh_release(&b->loh->loh.base);
     free(b);
 }
 
@@ -572,8 +644,11 @@ void ct_cef_navigate(CtCefBrowser *b, const char *url)
         return;
     cef_string_t s;
     str_to_cef(url, &s);
-    b->browser->get_main_frame(b->browser)->load_url(
-        b->browser->get_main_frame(b->browser), &s);
+    cef_frame_t *frame = b->browser->get_main_frame(b->browser);
+    if (frame) {
+        frame->load_url(frame, &s);
+        frame->base.release(&frame->base);
+    }
 }
 
 void ct_cef_command(CtCefBrowser *b, const char *cmd)

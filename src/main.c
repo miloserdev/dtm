@@ -22,6 +22,11 @@ static void usage(const char *argv0)
 
 int main(int argc, char **argv)
 {
+    {
+        int rc = ct_cef_subprocess(argc, argv);
+        if (rc >= 0)
+            return rc;
+    }
     enum { OPT_LIST_DISPLAYS = 1000 };
     static const struct option longopts[] = {
         {"config", required_argument, NULL, 'c'},
