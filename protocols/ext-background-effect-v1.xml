@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="ext_background_effect_v1">
+  <copyright>
+    SPDX-FileCopyrightText: 2024 Simon Ser
+    SPDX-License-Identifier: MIT
+  </copyright>
+
+  <interface name="ext_background_effect_manager_v1" version="1">
+    <description summary="background effects for surfaces">
+      This protocol provides a way to improve visuals of translucent surfaces
+      by applying effects like blur to the background behind them.
+    </description>
+    <request name="destroy" type="destructor">
+      <description summary="destroy the background effect manager"/>
+    </request>
+    <request name="get_background_effect">
+      <description summary="get a background effects object"/>
+      <arg name="id" type="new_id" interface="ext_background_effect_surface_v1"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+    <event name="capabilities">
+      <description summary="compositor capabilities"/>
+      <arg name="flags" type="uint" enum="capability"/>
+    </event>
+    <enum name="capability" bitfield="true">
+      <description summary="capability flags"/>
+      <entry name="blur" value="1" summary="the compositor supports applying blur"/>
+    </enum>
+  </interface>
+
+  <interface name="ext_background_effect_surface_v1" version="1">
+    <description summary="background effect surface">
+      The background effect object provides a way to specify a region behind
+      a surface that should have background effects like blur applied.
+    </description>
+    <request name="destroy" type="destructor">
+      <description summary="release the background effect object"/>
+    </request>
+    <request name="set_blur_region">
+      <description summary="set blur region"/>
+      <arg name="region" type="object" interface="wl_region" allow-null="true"/>
+    </request>
+  </interface>
+</protocol>

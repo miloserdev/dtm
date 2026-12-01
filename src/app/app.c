@@ -1,0 +1,343 @@
+#include "app_internal.h"
+
+static volatile sig_atomic_t g_quit;
+
+void on_signal(int sig) {
+  (void)sig;
+  g_quit = 1;
+}
+
+void app_animate(App *a, double now) {
+  double dt = now - a->last_frame;
+  if (dt < 0.0)
+    dt = 0.0;
+  if (dt > 0.15)
+    dt = 0.15;
+  a->last_frame = now;
+  a->blink_phase += dt * a->cfg->cursor_blink_rate;
+  app_tab_scroll_update(a, dt);
+
+  if (a->marquee_active) {
+    if (a->marquee_hold > 0.0)
+      a->marquee_hold -= dt;
+    else
+      a->marquee_pos += dt * 30.0;
+  }
+
+  PaneRt *rt = active_rt(a);
+  if (!rt || !rt->view || !rt->view->vt->cursor_info)
+    return;
+  int row = 0, col = 0, style = 0;
+  bool visible = false;
+  if (!rt->view->vt->cursor_info(rt->view, &row, &col, &style, &visible))
+    return;
+  CtPane *p = rt->pane;
+  float tx = p->content.x + (float)col * (float)a->cell_w;
+  float ty = p->content.y + (float)row * (float)a->cell_h;
+  if (!a->cur_init) {
+    a->cur_x = tx;
+    a->cur_y = ty;
+    a->cur_init = true;
+  }
+  float k =
+      a->cfg->cursor_smooth ? ct_clampf((float)(dt * 26.0), 0.0f, 1.0f) : 1.0f;
+  float old_x = a->cur_x, old_y = a->cur_y;
+  a->cur_x += (tx - a->cur_x) * k;
+  a->cur_y += (ty - a->cur_y) * k;
+  if (fabsf(a->cur_x - old_x) > 0.05f || fabsf(a->cur_y - old_y) > 0.05f)
+    a->dirty = true;
+
+  if (a->cfg->cursor_trail) {
+    a->trail_x[a->trail_head] = a->cur_x;
+    a->trail_y[a->trail_head] = a->cur_y;
+    a->trail_head = (a->trail_head + 1) % 8;
+  }
+}
+
+bool app_init(App *a, CtConfig *cfg) {
+  memset(a, 0, sizeof *a);
+  a->cfg = cfg;
+  a->start_time = ct_now_sec();
+  a->mode = CT_MODE_NORMAL;
+  ct_layout_init(&a->layout);
+  ct_scene_init(&a->scene);
+  ct_views_init();
+  ct_keys_init(&a->keys, cfg);
+  app_load_themes(a);
+  app_set_theme(a, cfg->theme_dark);
+
+  a->be = ct_backend_create(cfg);
+  if (!a->be) {
+    snprintf(a->err, sizeof a->err, "unknown backend '%s'", cfg->backend);
+    return false;
+  }
+  if (!a->be->init(a->be, cfg, a->err, sizeof a->err))
+    return false;
+
+  if (!app_fonts_load(a, a->err, sizeof a->err))
+    return false;
+
+  if (!a->be->take_resize(a->be, &a->win_w, &a->win_h)) {
+    a->win_w = cfg->width;
+    a->win_h = cfg->height;
+  }
+  if (a->win_w <= 0)
+    a->win_w = cfg->width;
+  if (a->win_h <= 0)
+    a->win_h = cfg->height;
+
+  if (!spawn_tab(a)) {
+    snprintf(a->err, sizeof a->err, "cannot create initial tab");
+    return false;
+  }
+
+  const char *demo = getenv("CTERM_DEMO");
+  if (demo && *demo) {
+    CtTab *t2 = spawn_tab(a);
+    if (t2) {
+      snprintf(t2->title, sizeof t2->title, "split demo");
+      app_split_pane(a, t2, t2->active, CT_SPLIT_X, NULL);
+    }
+    CtTab *t3 = spawn_tab(a);
+    if (t3)
+      snprintf(t3->title, sizeof t3->title, "third tab");
+    if (getenv("CTERM_DEMO_BELL")) {
+      if (t2)
+        t2->bell = true;
+      if (t3)
+        t3->activity = true;
+    }
+    if (t2) {
+      int idx = ct_layout_tab_index(&a->layout, t2);
+      ct_layout_tab_select(&a->layout, idx);
+    }
+  }
+
+  const char *demo_image = getenv("CTERM_DEMO_IMAGE");
+  if (demo_image && *demo_image) {
+    char spec[768];
+    snprintf(spec, sizeof spec, "image:%s", demo_image);
+    CtTab *tab = ct_layout_active(&a->layout);
+    if (!tab || !tab->active ||
+        !app_split_pane(a, tab, tab->active, CT_SPLIT_X, spec))
+      spawn_tab_spec(a, spec);
+  }
+
+  app_relayout(a);
+  app_update_title(a);
+  app_selftest_mouse(a);
+
+  const char *selftest_cmd = getenv("CTERM_SELFTEST_CMD");
+  if (selftest_cmd && *selftest_cmd) {
+    app_palette_open(a);
+    app_palette_execute_line(a, selftest_cmd, selftest_cmd, NULL);
+    CT_LOG("selftest: command '%s'", selftest_cmd);
+  }
+  const char *demo_cmd = getenv("CTERM_DEMO_CMD");
+  if (demo_cmd && *demo_cmd) {
+    app_palette_open(a);
+    app_cmd_insert_text(a, demo_cmd);
+    const char *tab = getenv("CTERM_DEMO_TAB");
+    if (tab && *tab) {
+      int reps = atoi(tab);
+      CtInputEvent kev;
+      memset(&kev, 0, sizeof kev);
+      kev.type = CT_INPUT_KEY;
+      kev.pressed = true;
+      kev.key = XKB_KEY_Tab;
+      app_cmd_key(a, &kev);
+      for (int i = 0; i < reps; i++) {
+        kev.key = XKB_KEY_Down;
+        app_cmd_key(a, &kev);
+      }
+    }
+  }
+
+  const char *selftest_palette = getenv("CTERM_SELFTEST_PALETTE");
+  if (selftest_palette) {
+    app_palette_open(a);
+    if (*selftest_palette)
+      app_cmd_insert_text(a, selftest_palette);
+    CT_LOG("selftest palette: q=[%s] count=%d first=[%s:%s] sel=%d",
+           a->cmd_line, a->pal_count,
+           a->pal_count ? a->pal_items[0]->category : "",
+           a->pal_count ? a->pal_items[0]->label : "", a->pal_sel);
+    CtInputEvent kev;
+    memset(&kev, 0, sizeof kev);
+    kev.type = CT_INPUT_KEY;
+    kev.pressed = true;
+    kev.key = XKB_KEY_Down;
+    app_cmd_key(a, &kev);
+    if (a->pal_count > 0)
+      CT_LOG("selftest palette nav: sel=%d item=[%s:%s]", a->pal_sel,
+             a->pal_items[a->pal_sel]->category,
+             a->pal_items[a->pal_sel]->label);
+    if (getenv("CTERM_SELFTEST_PALETTE_RUN")) {
+      CtInputEvent enter;
+      memset(&enter, 0, sizeof enter);
+      enter.type = CT_INPUT_KEY;
+      enter.pressed = true;
+      enter.key = XKB_KEY_Return;
+      app_cmd_key(a, &enter);
+      CT_LOG("selftest palette run: palette=%d mode=%d line=[%s] text=[%s]",
+             a->palette_active, a->pal_mode, a->cmd_line, a->pal_text);
+      if (a->cmd_active)
+        app_palette_close(a);
+    } else {
+      app_palette_close(a);
+    }
+  }
+
+  const char *demo_palette = getenv("CTERM_DEMO_PALETTE");
+  if (demo_palette) {
+    app_palette_open(a);
+    if (*demo_palette)
+      app_cmd_insert_text(a, demo_palette);
+  }
+
+  a->marquee_hold = 1.0;
+  a->last_frame = ct_now_sec();
+  a->running = true;
+  a->dirty = true;
+  return true;
+}
+
+void app_shutdown(App *a) {
+  if (a->be)
+    app_capture_mouse(a, false);
+  for (int i = 0; i < a->layout.ntabs; i++) {
+    CtPane *stack[256];
+    int sp = 0;
+    if (a->layout.tabs[i]->root)
+      stack[sp++] = a->layout.tabs[i]->root;
+    while (sp > 0) {
+      CtPane *p = stack[--sp];
+      if (p->leaf) {
+        if (p->data) {
+          app_free_rt(a, p->data);
+          p->data = NULL;
+        }
+      } else {
+        if (p->b)
+          stack[sp++] = p->b;
+        if (p->a)
+          stack[sp++] = p->a;
+      }
+    }
+  }
+  ct_layout_free(&a->layout);
+  ct_keys_free(&a->keys);
+  ct_scene_free(&a->scene);
+  if (a->be)
+    ct_backend_destroy(a->be);
+  if (a->font)
+    ct_font_destroy(a->font);
+  if (a->ui_font)
+    ct_font_destroy(a->ui_font);
+  ct_font_global_fini();
+  a->be = NULL;
+  a->font = NULL;
+  a->ui_font = NULL;
+}
+
+int ct_app_run(CtConfig *cfg) {
+  App app;
+  if (!app_init(&app, cfg)) {
+    CT_ERR("%s", app.err[0] ? app.err : "initialization failed");
+    app_shutdown(&app);
+    return 1;
+  }
+
+  signal(SIGINT, on_signal);
+  signal(SIGTERM, on_signal);
+  signal(SIGHUP, on_signal);
+  signal(SIGPIPE, SIG_IGN);
+  signal(SIGCHLD, SIG_IGN);
+
+  int wait_ms = 16;
+
+  while (app.running && !g_quit) {
+    app.be->wait(app.be, wait_ms);
+
+    CtInputEvent evs[64];
+    int n = app.be->poll_input(app.be, evs, 64);
+    for (int i = 0; i < n; i++)
+      app_handle_input(&app, &evs[i]);
+    app.swallow_text = false;
+
+    app_poll_ptys(&app);
+
+    int w, h;
+    if (app.be->take_resize(app.be, &w, &h) &&
+        (w != app.win_w || h != app.win_h) && w > 0 && h > 0) {
+      app.win_w = w;
+      app.win_h = h;
+      app_relayout(&app);
+      app.dirty = true;
+    }
+
+    double now = ct_now_sec();
+    app_animate(&app, now);
+
+    uint64_t now_ms = ct_now_ms();
+    if (now_ms - app.last_cfg_check > 250) {
+      app.last_cfg_check = now_ms;
+      if (ct_config_changed(cfg)) {
+        char err[320] = {0};
+        bool ok = ct_config_reload(cfg, err, sizeof err);
+        bool font_ok = true;
+        if (!ok) {
+          CT_WARN("config reload failed: %s", err);
+          snprintf(app.status_msg, sizeof app.status_msg, "config error: %s",
+                   err);
+          ct_config_reset_fallback(cfg);
+        }
+        ct_keys_free(&app.keys);
+        ct_keys_init(&app.keys, cfg);
+        app_load_themes(&app);
+        app_set_theme(&app, cfg->theme_dark);
+        if (!app_fonts_load(&app, err, sizeof err)) {
+          CT_WARN("font reload failed: %s", err);
+          font_ok = false;
+          snprintf(app.status_msg, sizeof app.status_msg, "font error: %s",
+                   err);
+        }
+        if (app.be->set_opacity)
+          app.be->set_opacity(app.be, cfg->opacity);
+        if (app.be->set_blur)
+          app.be->set_blur(app.be, cfg->blur);
+        app_relayout(&app);
+        app.dirty = true;
+        if (ok && font_ok) {
+          app.status_msg[0] = '\0';
+          CT_LOG("config reloaded");
+        }
+      }
+    }
+
+    bool animated = cfg->cursor_blink || cfg->glow > 0.0f ||
+                    cfg->status_animation || cfg->tab_marquee ||
+                    cfg->cursor_trail;
+    double ambient_interval =
+        animated && app.be->present_interval > 0.0f
+            ? (double)app.be->present_interval
+            : 1.0;
+    double interval;
+    if (app.dirty)
+      interval = (double)app.be->min_interval;
+    else if (app.marquee_active && app.marquee_hold <= 0.0)
+      interval = 1.0 / 30.0;
+    else
+      interval = ambient_interval;
+    if (now - app.last_present >= interval) {
+      app_build_scene(&app);
+      app.be->present(app.be, &app.scene);
+      app.dirty = false;
+      app.last_present = now;
+    }
+  }
+
+  app_shutdown(&app);
+  return 0;
+}
+

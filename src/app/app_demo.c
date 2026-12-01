@@ -1,0 +1,63 @@
+#include "app_internal.h"
+
+void app_selftest_mouse(App *a) {
+  if (!getenv("CTERM_SELFTEST_MOUSE"))
+    return;
+  CtTab *tab = ct_layout_active(&a->layout);
+  if (!tab || !tab->root || tab->root->leaf)
+    return;
+  CtPane *root = tab->root;
+  if (!root->a || !root->b)
+    return;
+
+  float cx = (root->a->rect.x + root->a->rect.w + root->b->rect.x) * 0.5f;
+  float cy = root->rect.y + root->rect.h * 0.5f;
+  CtInputEvent ev;
+  memset(&ev, 0, sizeof ev);
+  ev.type = CT_INPUT_MOUSE_BUTTON;
+  ev.button = 1;
+  ev.pressed = true;
+  ev.clicks = 1;
+  ev.x = (int)cx;
+  ev.y = (int)cy;
+  app_handle_mouse(a, &ev);
+
+  ev.type = CT_INPUT_MOUSE_MOVE;
+  ev.x = (int)(cx + root->rect.w * 0.2f);
+  app_handle_mouse(a, &ev);
+
+  ev.type = CT_INPUT_MOUSE_BUTTON;
+  ev.pressed = false;
+  app_handle_mouse(a, &ev);
+
+  if (tab->root->leaf)
+    return;
+  root = tab->root;
+  CtPane *src = root->a;
+  CtPane *dst = root->b;
+  int sx = (int)(src->rect.x + src->rect.w * 0.5f);
+  int sy = (int)(src->rect.y + src->rect.h * 0.5f);
+  int tx = (int)(dst->rect.x + dst->rect.w * 0.5f);
+  int ty = (int)(dst->rect.y + dst->rect.h * 0.25f);
+
+  memset(&ev, 0, sizeof ev);
+  ev.type = CT_INPUT_MOUSE_BUTTON;
+  ev.button = 1;
+  ev.pressed = true;
+  ev.mods = CT_MOD_ALT;
+  ev.clicks = 1;
+  ev.x = sx;
+  ev.y = sy;
+  app_handle_mouse(a, &ev);
+
+  ev.type = CT_INPUT_MOUSE_MOVE;
+  ev.x = tx;
+  ev.y = ty;
+  app_handle_mouse(a, &ev);
+
+  ev.type = CT_INPUT_MOUSE_BUTTON;
+  ev.pressed = false;
+  app_handle_mouse(a, &ev);
+  CT_LOG("selftest: divider drag + pane move performed");
+}
+

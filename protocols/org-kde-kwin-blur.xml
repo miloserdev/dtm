@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="blur">
+  <copyright>
+    SPDX-FileCopyrightText: 2015 Martin Gräßlin
+    SPDX-FileCopyrightText: 2015 Marco Martin
+    SPDX-License-Identifier: LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL
+  </copyright>
+
+  <interface name="org_kde_kwin_blur_manager" version="1">
+    <description summary="blur manager">
+      Global interface to create blur objects for surfaces.
+    </description>
+    <request name="create">
+      <description summary="create a blur object for a surface"/>
+      <arg name="id" type="new_id" interface="org_kde_kwin_blur"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+    <request name="unset">
+      <description summary="remove the blur object from a surface"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+  </interface>
+
+  <interface name="org_kde_kwin_blur" version="1">
+    <description summary="blur object for a surface">
+      Controls blur behind a wl_surface.
+    </description>
+    <request name="commit">
+      <description summary="apply the pending blur state"/>
+    </request>
+    <request name="set_region">
+      <description summary="set the region to blur; null means the whole surface"/>
+      <arg name="region" type="object" interface="wl_region" allow-null="true"/>
+    </request>
+    <request name="release" type="destructor">
+      <description summary="release the blur object"/>
+    </request>
+  </interface>
+</protocol>
