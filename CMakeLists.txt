@@ -172,6 +172,10 @@ add_executable(test_font tests/test_font.c)
 target_link_libraries(test_font PRIVATE cterm_core)
 add_test(NAME font COMMAND test_font)
 
+add_executable(test_fb_convert tests/test_fb_convert.c)
+target_include_directories(test_fb_convert PRIVATE backends)
+add_test(NAME fb_convert COMMAND test_fb_convert)
+
 add_executable(test_soft_render tests/test_soft_render.c backends/soft_render.c)
 target_include_directories(test_soft_render PRIVATE backends)
 target_link_libraries(test_soft_render PRIVATE cterm_core)

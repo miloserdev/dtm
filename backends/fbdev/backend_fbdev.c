@@ -1,4 +1,5 @@
 #include "cterm/backend.h"
+#include "fb_convert.h"
 #include "soft_render.h"
 #include "input/linux_input.h"
 
@@ -61,15 +62,6 @@ static int qpop(Fb *f, CtInputEvent *out)
     return 1;
 }
 
-static inline uint32_t pack_channel(int v, int len, int off)
-{
-    if (len <= 0)
-        return 0;
-    if (len > 8)
-        len = 8;
-    return ((uint32_t)(v >> (8 - len))) << off;
-}
-
 static void blit(Fb *f)
 {
     int bpp = (int)f->var.bits_per_pixel;
@@ -78,37 +70,30 @@ static void blit(Fb *f)
         const uint32_t *src = f->canvas + (size_t)y * (size_t)f->w;
         if (bpp == 32) {
             uint32_t *dst = (uint32_t *)row;
-            for (int x = 0; x < f->w; x++) {
-                uint32_t p = src[x];
-                uint32_t v = pack_channel((int)((p >> 16) & 0xFF),
-                                          f->var.red.length, f->var.red.offset) |
-                             pack_channel((int)((p >> 8) & 0xFF),
-                                          f->var.green.length, f->var.green.offset) |
-                             pack_channel((int)(p & 0xFF),
-                                          f->var.blue.length, f->var.blue.offset);
-                if (f->var.transp.length > 0)
-                    v |= pack_channel(0xFF, f->var.transp.length,
-                                      f->var.transp.offset);
-                dst[x] = v;
-            }
+            for (int x = 0; x < f->w; x++)
+                dst[x] = fb_convert_pixel(src[x], bpp, &f->var.red,
+                                          &f->var.green, &f->var.blue,
+                                          &f->var.transp);
         } else if (bpp == 16) {
             uint16_t *dst = (uint16_t *)row;
-            for (int x = 0; x < f->w; x++) {
-                uint32_t p = src[x];
-                uint16_t v = (uint16_t)(pack_channel((int)((p >> 16) & 0xFF),
-                                                     f->var.red.length, f->var.red.offset) |
-                                        pack_channel((int)((p >> 8) & 0xFF),
-                                                     f->var.green.length, f->var.green.offset) |
-                                        pack_channel((int)(p & 0xFF),
-                                                     f->var.blue.length, f->var.blue.offset));
-                dst[x] = v;
-            }
+            for (int x = 0; x < f->w; x++)
+                dst[x] = (uint16_t)fb_convert_pixel(src[x], bpp, &f->var.red,
+                                                    &f->var.green, &f->var.blue,
+                                                    &f->var.transp);
         } else if (bpp == 24) {
             for (int x = 0; x < f->w; x++) {
-                uint32_t p = src[x];
-                row[x * 3 + 0] = (uint8_t)(p & 0xFF);
-                row[x * 3 + 1] = (uint8_t)((p >> 8) & 0xFF);
-                row[x * 3 + 2] = (uint8_t)((p >> 16) & 0xFF);
+                uint32_t v = fb_convert_pixel(src[x], bpp, &f->var.red,
+                                              &f->var.green, &f->var.blue,
+                                              &f->var.transp);
+                int ro = f->var.red.offset / 8;
+                int go = f->var.green.offset / 8;
+                int bo = f->var.blue.offset / 8;
+                row[x * 3 + (ro >= 0 && ro < 3 ? ro : 2)] =
+                    (uint8_t)((v >> f->var.red.offset) & 0xFF);
+                row[x * 3 + (go >= 0 && go < 3 ? go : 1)] =
+                    (uint8_t)((v >> f->var.green.offset) & 0xFF);
+                row[x * 3 + (bo >= 0 && bo < 3 ? bo : 0)] =
+                    (uint8_t)((v >> f->var.blue.offset) & 0xFF);
             }
         }
     }
