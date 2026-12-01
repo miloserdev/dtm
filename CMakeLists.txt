@@ -52,6 +52,7 @@ set(CTERM_CORE_SRC
     src/view.c
     src/actions.c
     src/browser.c
+    src/keymap.c
     modules/terminal/view_terminal.c
     modules/picture/view_picture.c
     modules/dummy/view_dummy.c
