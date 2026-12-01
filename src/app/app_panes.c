@@ -355,32 +355,45 @@ bool app_move_pane_to_tab(App *a, int dest_idx) {
     return false;
   PaneRt *rt = src_tab->active->data;
 
-  CtTab *dest = NULL;
-  if (dest_idx >= 0 && dest_idx < a->layout.ntabs)
-    dest = a->layout.tabs[dest_idx];
-  if (!dest) {
-    dest = ct_layout_tab_new(&a->layout);
-    if (!dest)
+  if (dest_idx < 0)
+    return false;
+  /* DWM-style: tags 1..N always exist, so create missing tabs. */
+  while (dest_idx >= a->layout.ntabs && a->layout.ntabs < 32) {
+    if (!ct_layout_tab_new(&a->layout))
       return false;
   }
+  if (dest_idx >= a->layout.ntabs)
+    return false;
+  CtTab *dest = a->layout.tabs[dest_idx];
   if (dest == src_tab) {
-    ct_layout_tab_select(&a->layout, ct_layout_tab_index(&a->layout, dest));
+    ct_layout_tab_select(&a->layout, dest_idx);
     return true;
   }
 
+  /* Prepare the destination slot before detaching, so a failure cannot
+     strand the pane. Splitting moves the old active pane's identity into
+     its first child; keep its PaneRt.pane pointer in sync. */
+  CtPane *old_active = dest->active;
+  PaneRt *old_rt = old_active ? old_active->data : NULL;
+  CtPane *slot = NULL;
+  if (dest->root && dest->root->leaf && !dest->root->data) {
+    slot = dest->root;
+  } else {
+    slot = ct_layout_split(dest, old_active, CT_SPLIT_X);
+    if (slot && old_rt)
+      old_rt->pane = old_active->a;
+  }
+  if (!slot) {
+    CT_WARN("tab send: cannot allocate destination slot");
+    return false;
+  }
+
   CtPane *new_active = NULL;
-  void *data =
-      ct_layout_close_pane(&a->layout, src_tab, src_tab->active, &new_active);
+  void *data = ct_layout_close_pane(&a->layout, src_tab, src_tab->active,
+                                    &new_active);
   if (data != rt)
     return false;
 
-  CtPane *slot = NULL;
-  if (dest->root->leaf && !dest->root->data)
-    slot = dest->root;
-  else
-    slot = ct_layout_split(dest, dest->active, CT_SPLIT_X);
-  if (!slot)
-    return false;
   slot->data = rt;
   rt->pane = slot;
   rt->tab = dest;

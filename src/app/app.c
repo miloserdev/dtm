@@ -126,6 +126,7 @@ bool app_init(App *a, CtConfig *cfg) {
   app_relayout(a);
   app_update_title(a);
   app_selftest_mouse(a);
+  app_selftest_tabsend(a);
 
   const char *selftest_cmd = getenv("CTERM_SELFTEST_CMD");
   if (selftest_cmd && *selftest_cmd) {

@@ -61,3 +61,18 @@ void app_selftest_mouse(App *a) {
   CT_LOG("selftest: divider drag + pane move performed");
 }
 
+
+void app_selftest_tabsend(App *a) {
+  if (!getenv("CTERM_SELFTEST_TABSEND"))
+    return;
+  if (a->layout.ntabs < 3)
+    return;
+  ct_layout_tab_select(&a->layout, 1);
+  app_move_pane_to_tab(a, 0);
+  app_move_pane_to_tab(a, 2);
+  ct_layout_tab_select(&a->layout, 0);
+  CtTab *tab = ct_layout_active(&a->layout);
+  if (tab && tab->active && tab->active->data)
+    app_close_rt(a, tab->active->data);
+  CT_LOG("selftest: tabsend performed (tabs=%d)", a->layout.ntabs);
+}
