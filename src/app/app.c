@@ -133,6 +133,7 @@ bool app_init(App *a, CtConfig *cfg) {
   app_selftest_mouse(a);
   app_selftest_tabsend(a);
   app_selftest_manypanes(a);
+  app_selftest_cef2(a);
 
   const char *selftest_cmd = getenv("CTERM_SELFTEST_CMD");
   if (selftest_cmd && *selftest_cmd) {

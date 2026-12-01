@@ -277,8 +277,6 @@ static bool cef_resolve_paths(char *err, size_t errsz)
     if (!p_api_hash || !p_execute_process || !p_initialize || !p_shutdown ||
         !p_do_work || !p_str_conv || !p_utf16_to_utf8 || !p_create) {
         snprintf(err, errsz, "%s is missing CEF exports", cef_lib_path);
-        dlclose(cef_lib);
-        cef_lib = NULL;
         return false;
     }
     /* Lock in the API version before any other CEF call. */
@@ -347,8 +345,7 @@ int ct_cef_subprocess(int argc, char **argv)
     app_add(&app->app.base);
     int rc = p_execute_process(&args, &app->app, NULL);
     app_release(&app->app.base);
-    dlclose(cef_lib);
-    cef_lib = NULL;
+    /* keep libcef mapped: CEF threads may still be running */
     return rc;
 }
 
@@ -402,6 +399,8 @@ static CtCefBrowser *g_browsers;
 
 void ct_cef_pump(void)
 {
+    if (cef_ok)
+        p_do_work();
     for (CtCefBrowser *b = g_browsers; b; b = b->next) {
         uint8_t *frame = NULL;
         int fw = 0, fh = 0;
@@ -783,7 +782,9 @@ CtCefBrowser *ct_cef_spawn(const char *url, const CtBrowserCallbacks *cb,
      * browser closes. Creation is asynchronous: the browser object arrives
      * in on_after_created on CEF's UI thread, so a hung CEF never blocks
      * the application's main loop. */
-    if (!p_create(&winfo, &b->client->client, &url_s, &bset, NULL, NULL)) {
+    int created = p_create(&winfo, &b->client->client, &url_s, &bset, NULL,
+                           NULL);
+    if (!created) {
         snprintf(err, errsz, "cef_browser_host_create_browser failed");
         client_release(&b->client->client.base);
         b->client = NULL;

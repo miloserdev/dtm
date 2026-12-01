@@ -209,6 +209,7 @@ bool app_fonts_load(App *a, char *err, size_t errsz);
 void app_selftest_mouse(App *a);
 void app_selftest_tabsend(App *a);
 void app_selftest_manypanes(App *a);
+void app_selftest_cef2(App *a);
 void on_signal(int sig);
 void app_animate(App *a, double now);
 bool app_init(App *a, CtConfig *cfg);

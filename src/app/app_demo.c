@@ -90,3 +90,11 @@ void app_selftest_manypanes(App *a) {
   }
   CT_LOG("selftest: manypanes total=%d", app_total_panes(a));
 }
+
+void app_selftest_cef2(App *a) {
+  if (!getenv("CTERM_DEMO_CEF2"))
+    return;
+  spawn_tab_spec(a, "cef:https://example.com");
+  spawn_tab_spec(a, "cef:https://youtube.com");
+  CT_LOG("selftest: cef2 spawned (tabs=%d)", a->layout.ntabs);
+}
