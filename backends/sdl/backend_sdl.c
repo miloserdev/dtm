@@ -109,6 +109,16 @@ static uint8_t map_mods(SDL_Keymod m)
 static uint32_t sdl_to_xkb(SDL_Keycode k)
 {
     switch (k) {
+    case SDLK_LSHIFT: return XKB_KEY_Shift_L;
+    case SDLK_RSHIFT: return XKB_KEY_Shift_R;
+    case SDLK_LCTRL: return XKB_KEY_Control_L;
+    case SDLK_RCTRL: return XKB_KEY_Control_R;
+    case SDLK_LALT: return XKB_KEY_Alt_L;
+    case SDLK_RALT: return XKB_KEY_Alt_R;
+    case SDLK_LGUI: return XKB_KEY_Super_L;
+    case SDLK_RGUI: return XKB_KEY_Super_R;
+    case SDLK_CAPSLOCK: return XKB_KEY_Caps_Lock;
+    case SDLK_MODE: return XKB_KEY_ISO_Level3_Shift;
     case SDLK_RETURN:
     case SDLK_KP_ENTER: return XKB_KEY_Return;
     case SDLK_ESCAPE: return XKB_KEY_Escape;

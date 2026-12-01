@@ -226,6 +226,22 @@ static bool cv_key(CtPaneView *view, uint32_t keysym, uint8_t mods,
                          !(mods & (CT_MOD_CTRL | CT_MOD_ALT | CT_MOD_SUPER));
             if (plain)
                 return false; /* text arrives via cv_text */
+            /* a lone modifier press must not end address editing */
+            switch (keysym) {
+            case XKB_KEY_Shift_L:
+            case XKB_KEY_Shift_R:
+            case XKB_KEY_Control_L:
+            case XKB_KEY_Control_R:
+            case XKB_KEY_Alt_L:
+            case XKB_KEY_Alt_R:
+            case XKB_KEY_Super_L:
+            case XKB_KEY_Super_R:
+            case XKB_KEY_Meta_L:
+            case XKB_KEY_Meta_R:
+            case XKB_KEY_Caps_Lock:
+            case XKB_KEY_ISO_Level3_Shift:
+                return true;
+            }
             /* shortcuts (Alt+Left/Right, Ctrl+R, ...) navigate: leave the
              * address bar and let the browser handle them */
             v->addr_active = false;
