@@ -1,0 +1,475 @@
+#include "cterm/browser.h"
+
+#include <xkbcommon/xkbcommon-keysyms.h>
+#include "cterm/cef_browser.h"
+#include "cterm/pane.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#define TOOLBAR_H 30
+#define ADDR_MAX 500
+
+typedef struct {
+    CtViewHost *host;
+    CtCefBrowser *b;
+    CtRect content;
+    uint8_t *frame;
+    int fw, fh;
+    uint64_t tag;
+    char title[256];
+    char address[ADDR_MAX + 8];
+    bool addr_active;
+    int addr_pos;
+    char status[256];
+} CefView;
+
+/* ------------------------------------------------------------- callbacks */
+
+static void on_frame(void *user, const uint8_t *rgba, int w, int h)
+{
+    CefView *v = user;
+    if (v->fw != w || v->fh != h) {
+        uint8_t *nf = malloc((size_t)w * (size_t)h * 4);
+        if (!nf)
+            return;
+        free(v->frame);
+        v->frame = nf;
+        v->fw = w;
+        v->fh = h;
+    }
+    memcpy(v->frame, rgba, (size_t)w * (size_t)h * 4);
+    v->tag++;
+    if (v->host->redraw)
+        v->host->redraw(v->host->user);
+}
+
+static void on_title(void *user, const char *title)
+{
+    CefView *v = user;
+    if (!title)
+        return;
+    snprintf(v->title, sizeof v->title, "%s", title);
+    if (v->host->title)
+        v->host->title(v->host->user, v->title);
+}
+
+static void on_address(void *user, const char *url)
+{
+    CefView *v = user;
+    if (!url)
+        return;
+    if (!v->addr_active) {
+        snprintf(v->address, sizeof v->address, "%s", url);
+        v->addr_pos = (int)strlen(v->address);
+        if (v->host->redraw)
+            v->host->redraw(v->host->user);
+    }
+}
+
+static void on_status(void *user, const char *text)
+{
+    CefView *v = user;
+    if (!text)
+        return;
+    snprintf(v->status, sizeof v->status, "%s", text);
+    if (v->host->redraw)
+        v->host->redraw(v->host->user);
+}
+
+/* ------------------------------------------------------------- helpers */
+
+static int toolbar_h(CefView *v)
+{
+    return v->content.h >= TOOLBAR_H + 40 ? TOOLBAR_H : 0;
+}
+
+static CtRect browser_rect(CefView *v)
+{
+    CtRect r = v->content;
+    int th = toolbar_h(v);
+    r.y += (float)th;
+    r.h -= (float)th;
+    return r;
+}
+
+static bool is_scheme(const char *url)
+{
+    for (const char *p = url; *p; p++) {
+        if (*p == ':')
+            return p > url;
+        if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+              (*p >= '0' && *p <= '9') || *p == '+' || *p == '-' ||
+              *p == '.'))
+            return false;
+    }
+    return false;
+}
+
+static void addr_commit(CefView *v)
+{
+    if (!v->address[0])
+        return;
+    char url[ADDR_MAX + 16];
+    if (!is_scheme(v->address))
+        snprintf(url, sizeof url, "https://%s", v->address);
+    else
+        snprintf(url, sizeof url, "%s", v->address);
+    ct_cef_navigate(v->b, url);
+    v->addr_active = false;
+    if (v->host->redraw)
+        v->host->redraw(v->host->user);
+}
+
+static void addr_backspace(CefView *v)
+{
+    int len = (int)strlen(v->address);
+    if (v->addr_pos <= 0)
+        return;
+    int start = 0;
+    int prev = 0;
+    while (start < v->addr_pos) {
+        uint32_t cp = 0;
+        int adv = ct_utf8_decode(v->address + start, v->addr_pos - start, &cp);
+        if (adv <= 0)
+            break;
+        prev = start;
+        start += adv;
+    }
+    memmove(v->address + prev, v->address + v->addr_pos,
+            (size_t)(len - v->addr_pos) + 1);
+    v->addr_pos = prev;
+}
+
+/* ----------------------------------------------------------------- input */
+
+static bool cv_key(CtPaneView *view, uint32_t keysym, uint8_t mods,
+                   bool pressed, bool repeat)
+{
+    (void)repeat;
+    CefView *v = view->impl;
+    if (!pressed)
+        return false;
+    if (v->addr_active) {
+        switch (keysym) {
+        case XKB_KEY_Return:
+        case XKB_KEY_KP_Enter:
+            addr_commit(v);
+            return true;
+        case XKB_KEY_Escape:
+            v->addr_active = false;
+            if (v->host->redraw)
+                v->host->redraw(v->host->user);
+            return true;
+        case XKB_KEY_BackSpace:
+            addr_backspace(v);
+            if (v->host->redraw)
+                v->host->redraw(v->host->user);
+            return true;
+        case XKB_KEY_Left:
+            if (v->addr_pos > 0) {
+                uint32_t cp = 0;
+                int n = ct_utf8_decode(v->address, v->addr_pos, &cp);
+                if (n > 0) {
+                    int start = v->addr_pos - n;
+                    int prev = 0;
+                    int i = 0;
+                    while (i < start) {
+                        uint32_t c2 = 0;
+                        int adv = ct_utf8_decode(v->address + i, start - i, &c2);
+                        if (adv <= 0)
+                            break;
+                        prev = i;
+                        i += adv;
+                    }
+                    (void)cp;
+                    v->addr_pos = prev;
+                }
+            }
+            if (v->host->redraw)
+                v->host->redraw(v->host->user);
+            return true;
+        case XKB_KEY_Right:
+            if (v->addr_pos < (int)strlen(v->address)) {
+                uint32_t cp = 0;
+                int adv =
+                    ct_utf8_decode(v->address + v->addr_pos,
+                                   (int)strlen(v->address) - v->addr_pos, &cp);
+                v->addr_pos += adv > 0 ? adv : 1;
+            }
+            if (v->host->redraw)
+                v->host->redraw(v->host->user);
+            return true;
+        case XKB_KEY_Home:
+            v->addr_pos = 0;
+            if (v->host->redraw)
+                v->host->redraw(v->host->user);
+            return true;
+        case XKB_KEY_End:
+            v->addr_pos = (int)strlen(v->address);
+            if (v->host->redraw)
+                v->host->redraw(v->host->user);
+            return true;
+        default: {
+            bool plain = ((keysym >= 0x20 && keysym <= 0x7e) ||
+                          (keysym >= 0xa0 && keysym <= 0x10ffff)) &&
+                         !(mods & (CT_MOD_CTRL | CT_MOD_ALT | CT_MOD_SUPER));
+            if (plain)
+                return false; /* text arrives via cv_text */
+            return true;      /* consume shortcuts while editing */
+        }
+        }
+    }
+    return ct_cef_key(v->b, keysym, mods, pressed, repeat);
+}
+
+static void cv_text(CtPaneView *view, const char *utf8)
+{
+    CefView *v = view->impl;
+    if (!utf8 || !*utf8)
+        return;
+    if (v->addr_active) {
+        int len = (int)strlen(v->address);
+        int add = (int)strlen(utf8);
+        if (len + add > ADDR_MAX)
+            add = ADDR_MAX - len;
+        if (add <= 0)
+            return;
+        memmove(v->address + v->addr_pos + add, v->address + v->addr_pos,
+                (size_t)(len - v->addr_pos) + 1);
+        memcpy(v->address + v->addr_pos, utf8, (size_t)add);
+        v->addr_pos += add;
+        if (v->host->redraw)
+            v->host->redraw(v->host->user);
+        return;
+    }
+    ct_cef_text(v->b, utf8);
+}
+
+static void cv_paste(CtPaneView *view, const char *utf8)
+{
+    CefView *v = view->impl;
+    if (!utf8)
+        return;
+    if (v->addr_active)
+        cv_text(view, utf8);
+    else
+        ct_cef_paste(v->b, utf8);
+}
+
+static void cv_mouse(CtPaneView *view, CtMouseAction action, int button, int x,
+                     int y, uint8_t mods, int clicks)
+{
+    CefView *v = view->impl;
+    int lx = x - (int)v->content.x;
+    int ly = y - (int)v->content.y;
+    int th = toolbar_h(v);
+    if (ly < th) {
+        if (action != CT_MOUSE_PRESS)
+            return;
+        if (lx >= 2 && lx < 26)
+            ct_cef_command(v->b, "back");
+        else if (lx >= 28 && lx < 52)
+            ct_cef_command(v->b, "forward");
+        else if (lx >= 54 && lx < 78)
+            ct_cef_command(v->b, "reload");
+        else {
+            v->addr_active = true;
+            v->addr_pos = (int)strlen(v->address);
+        }
+        if (v->host->redraw)
+            v->host->redraw(v->host->user);
+        return;
+    }
+    ct_cef_mouse(v->b, (int)action, button, lx, ly - th, mods, clicks);
+}
+
+static void cv_scroll(CtPaneView *view, int lines, int x, int y)
+{
+    CefView *v = view->impl;
+    int lx = x - (int)v->content.x;
+    int ly = y - (int)v->content.y;
+    int th = toolbar_h(v);
+    if (ly < th)
+        return;
+    ct_cef_wheel(v->b, lx, ly - th, 0.0f, (float)-lines * 20.0f);
+}
+
+/* ----------------------------------------------------------------- view */
+
+static void cv_destroy(CtPaneView *view)
+{
+    CefView *v = view->impl;
+    if (!v)
+        return;
+    ct_cef_destroy(v->b);
+    free(v->frame);
+    free(v);
+    free(view);
+}
+
+static void cv_layout(CtPaneView *view, CtRect content, int cell_w,
+                      int cell_h)
+{
+    (void)cell_w;
+    (void)cell_h;
+    CefView *v = view->impl;
+    v->content = content;
+    CtRect r = browser_rect(v);
+    if (r.w > 0 && r.h > 0)
+        ct_cef_resize(v->b, (int)r.w, (int)r.h);
+}
+
+static void draw_toolbar(CefView *v, CtScene *scene, const CtConfig *cfg)
+{
+    int th = toolbar_h(v);
+    if (th <= 0)
+        return;
+    CtRect bar = {v->content.x, v->content.y, v->content.w, (float)th};
+    ct_scene_rect(scene, bar, cfg->tabbar_bg);
+
+    CtColor fg = cfg->fg;
+    CtColor btn = cfg->border;
+    static const uint32_t icons[3] = {0x2190, 0x2192, 0x21BB}; /* ← → ↻ */
+    for (int i = 0; i < 3; i++) {
+        CtRect z = {v->content.x + 2.0f + (float)i * 26.0f,
+                    v->content.y + 3.0f, 22.0f, (float)th - 6.0f};
+        ct_scene_rect(scene, z, btn);
+        ct_scene_glyph(scene, (CtRect){z.x + 3.0f, z.y + 2.0f, 16.0f, 16.0f},
+                       icons[i], fg, true, false, 0.0f, NULL);
+    }
+
+    CtRect addr = {v->content.x + 82.0f, v->content.y + 5.0f,
+                   v->content.w - 90.0f, (float)th - 10.0f};
+    ct_scene_rect(scene, addr, cfg->border);
+    ct_scene_clip(scene, addr);
+    if (v->address[0] || v->addr_active) {
+        int len = (int)strlen(v->address);
+        float x = addr.x + 5.0f;
+        for (int i = 0; i < len && x < addr.x + addr.w - 14.0f; i++) {
+            ct_scene_glyph(scene, (CtRect){x, addr.y + 3.0f, 9.0f, 16.0f},
+                           (uint32_t)(unsigned char)v->address[i], fg, false,
+                           false, 0.0f, NULL);
+            x += 8.0f;
+        }
+        if (v->addr_active) {
+            float caret = addr.x + 5.0f + (float)v->addr_pos * 8.0f;
+            if (caret > addr.x + addr.w - 2.0f)
+                caret = addr.x + addr.w - 2.0f;
+            ct_scene_rect(scene,
+                          (CtRect){caret, addr.y + 3.0f, 2.0f, 14.0f}, fg);
+        }
+    }
+    ct_scene_clip(scene, (CtRect){0.0f, 0.0f, (float)scene->width,
+                                  (float)scene->height});
+}
+
+static void cv_render(CtPaneView *view, CtScene *scene, const CtConfig *cfg,
+                      bool focused)
+{
+    (void)focused;
+    CefView *v = view->impl;
+    ct_scene_clip(scene, v->content);
+    ct_scene_rect(scene, v->content, cfg->bg);
+    draw_toolbar(v, scene, cfg);
+    CtRect r = browser_rect(v);
+    if (v->frame && v->fw > 0 && v->fh > 0) {
+        ct_scene_image(scene, r, v->frame, v->fw, v->fh, v->tag);
+    } else if (v->status[0]) {
+        int len = (int)strlen(v->status);
+        float x = r.x + 8.0f;
+        float y = r.y + r.h * 0.5f - 10.0f;
+        for (int i = 0; i < len && x < r.x + r.w - 16.0f; i++) {
+            ct_scene_glyph(scene, (CtRect){x, y, 9.0f, 20.0f},
+                           (uint32_t)(unsigned char)v->status[i], cfg->fg,
+                           false, false, 0.0f, NULL);
+            x += 8.0f;
+        }
+    }
+    ct_scene_clip(scene, (CtRect){0.0f, 0.0f, (float)scene->width,
+                                  (float)scene->height});
+}
+
+static void cv_navigate(CtPaneView *view, const char *url)
+{
+    CefView *v = view->impl;
+    if (!url)
+        return;
+    snprintf(v->address, sizeof v->address, "%s", url);
+    v->addr_pos = (int)strlen(v->address);
+    v->addr_active = false;
+    ct_cef_navigate(v->b, url);
+    if (v->host->redraw)
+        v->host->redraw(v->host->user);
+}
+
+static void cv_command(CtPaneView *view, const char *cmd)
+{
+    CefView *v = view->impl;
+    ct_cef_command(v->b, cmd);
+}
+
+static const char *cv_title(CtPaneView *view)
+{
+    CefView *v = view->impl;
+    return v->title[0] ? v->title : "browser";
+}
+
+static bool cv_dead(CtPaneView *view)
+{
+    (void)view;
+    return false; /* keep the pane open to show load errors */
+}
+
+static const CtViewVtbl k_cef_vtbl = {
+    .type = "cef",
+    .destroy = cv_destroy,
+    .layout = cv_layout,
+    .render = cv_render,
+    .key = cv_key,
+    .text = cv_text,
+    .paste = cv_paste,
+    .mouse = cv_mouse,
+    .scroll = cv_scroll,
+    .navigate = cv_navigate,
+    .command = cv_command,
+    .cursor_info = NULL,
+    .selection = NULL,
+    .title = cv_title,
+    .fd = NULL,
+    .pump = NULL,
+    .flush = NULL,
+    .dead = cv_dead,
+};
+
+CtPaneView *ct_view_cef_new(CtViewHost *host, const char *arg,
+                            const CtConfig *cfg, char *err, size_t errsz)
+{
+    (void)cfg;
+    CefView *v = calloc(1, sizeof *v);
+    CtPaneView *view = calloc(1, sizeof *view);
+    if (!v || !view) {
+        free(v);
+        free(view);
+        snprintf(err, errsz, "out of memory");
+        return NULL;
+    }
+    v->host = host;
+    view->vt = &k_cef_vtbl;
+    view->impl = v;
+    view->host = host;
+
+    CtBrowserCallbacks cb = {
+        .on_frame = on_frame,
+        .on_title = on_title,
+        .on_address = on_address,
+        .on_status = on_status,
+    };
+    v->b = ct_cef_spawn(arg && *arg ? arg : NULL, &cb, v, err, errsz);
+    if (!v->b) {
+        free(v);
+        free(view);
+        return NULL;
+    }
+    return view;
+}

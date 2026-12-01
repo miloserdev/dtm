@@ -1,5 +1,9 @@
 #include "app_internal.h"
 
+#ifdef CTERM_HAVE_CEF
+#include "cterm/cef_browser.h"
+#endif
+
 static volatile sig_atomic_t g_quit;
 
 void on_signal(int sig) {
@@ -78,6 +82,14 @@ bool app_init(App *a, CtConfig *cfg) {
 
   if (!app_fonts_load(a, a->err, sizeof a->err))
     return false;
+
+#ifdef CTERM_HAVE_CEF
+  {
+    char cef_err[256] = {0};
+    if (!ct_cef_init(cef_err, sizeof cef_err))
+      CT_WARN("cef: %s", cef_err);
+  }
+#endif
 
   if (!a->be->take_resize(a->be, &a->win_w, &a->win_h)) {
     a->win_w = cfg->width;
@@ -263,6 +275,9 @@ int ct_app_run(CtConfig *cfg) {
   int wait_ms = 16;
 
   while (app.running && !g_quit) {
+#ifdef CTERM_HAVE_CEF
+    ct_cef_pump();
+#endif
     app.be->wait(app.be, wait_ms);
 
     CtInputEvent evs[64];
@@ -343,6 +358,9 @@ int ct_app_run(CtConfig *cfg) {
     }
   }
 
+#ifdef CTERM_HAVE_CEF
+  ct_cef_shutdown();
+#endif
   app_shutdown(&app);
   return 0;
 }

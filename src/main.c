@@ -1,5 +1,6 @@
 #include "cterm/app.h"
 #include "cterm/backend.h"
+#include "cterm/cef_browser.h"
 #include "cterm/config.h"
 
 #include <getopt.h>

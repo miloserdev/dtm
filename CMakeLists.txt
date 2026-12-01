@@ -52,18 +52,25 @@ set(CTERM_CORE_SRC
     src/view.c
     src/actions.c
     src/browser.c
+    src/cef_browser.c
     src/keymap.c
     modules/terminal/view_terminal.c
     modules/picture/view_picture.c
     modules/dummy/view_dummy.c
     modules/browser/view_browser.c
+    modules/browser/view_cef.c
     src/commands.c
 )
 
 add_library(cterm_core STATIC ${CTERM_CORE_SRC})
 target_include_directories(cterm_core PUBLIC include)
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cef/include/capi/cef_base_capi.h)
+    target_compile_definitions(cterm_core PRIVATE CTERM_HAVE_CEF)
+    target_include_directories(cterm_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cef)
+endif()
 target_include_directories(cterm_core PRIVATE ${ARGS_DISPATCHER_DIR})
 target_link_libraries(cterm_core PUBLIC
+    ${CMAKE_DL_LIBS}
     PkgConfig::CJSON
     PkgConfig::XKB
     PkgConfig::FREETYPE
@@ -131,8 +138,12 @@ add_executable(cterm
     ${CTERM_DRM_SRC}
     ${CTERM_EXTRA_SRC}
 )
-target_link_libraries(cterm PRIVATE cterm_core PkgConfig::SDL3 PkgConfig::LIBINPUT PkgConfig::LIBUDEV)
+target_link_libraries(cterm PRIVATE cterm_core PkgConfig::SDL3 PkgConfig::LIBINPUT PkgConfig::LIBUDEV ${CMAKE_DL_LIBS})
 target_include_directories(cterm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/backends)
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cef/include/capi/cef_base_capi.h)
+    target_compile_definitions(cterm PRIVATE CTERM_HAVE_CEF)
+    target_include_directories(cterm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cef)
+endif()
 if(DRM_FOUND)
     target_compile_definitions(cterm PRIVATE CTERM_HAVE_DRM)
     target_link_libraries(cterm PRIVATE PkgConfig::DRM)

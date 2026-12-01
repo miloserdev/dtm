@@ -240,6 +240,17 @@ static int h_browser(args_context_t *ctx)
     return apply(ctx, action);
 }
 
+static int h_cef(args_context_t *ctx)
+{
+    const char *url = arg1(ctx);
+    char action[CMD_ACTION_MAX];
+    if (!*url)
+        snprintf(action, sizeof action, "tab.new@cef");
+    else
+        snprintf(action, sizeof action, "tab.new@cef:%s", url);
+    return apply(ctx, action);
+}
+
 static int h_help(args_context_t *ctx)
 {
     if (ctx->idx < ctx->av->count) {
@@ -450,6 +461,7 @@ static args_command_t root_table[] = {
     {"image", h_image, NULL, 1, "open a PNG viewer tab", NULL},
     {"picture", h_picture, NULL, 1, "open a picture viewer tab", NULL},
     {"browser", h_browser, NULL, 1, "open a browser tab [url]", NULL},
+    {"cef", h_cef, NULL, 1, "open a CEF browser tab [url]", NULL},
     {"zoom", h_zoom, NULL, 0, "toggle active pane zoom", NULL},
     {"copy", h_copy, NULL, 0, "copy the terminal selection", NULL},
     {"paste", h_paste, NULL, 0, "paste the clipboard", NULL},
@@ -507,6 +519,8 @@ static const CtPaletteItem k_palette[] = {
      "picture ", "", true},
     {"Browser", "Open Tab...", "Open a web browser in a new tab",
      "browser ", "", true},
+    {"Browser", "CEF Open Tab...", "Open a CEF browser in a new tab",
+     "cef ", "", true},
     {"Clipboard", "Copy", "Copy the terminal selection", "copy",
      "clipboard.copy", false},
     {"Clipboard", "Paste", "Paste the clipboard", "paste", "clipboard.paste",
@@ -567,6 +581,11 @@ static const CtPaletteItem k_view_change_menu[] = {
     {NULL, "Browser URL...",
      "Replace the active view with a browser opened at a URL",
      "view change browser ", "", true, NULL},
+    {NULL, "CEF Browser", "Replace the active view with a CEF browser",
+     "view change cef", "view.change@cef", false, NULL},
+    {NULL, "CEF Browser URL...",
+     "Replace the active view with a CEF browser at a URL",
+     "view change cef ", "", true, NULL},
 };
 
 const CtPaletteItem *ct_commands_submenu(const char *id, int *count)

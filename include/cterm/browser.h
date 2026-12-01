@@ -11,6 +11,7 @@ typedef struct {
     /* RGBA8888 frame owned by the browser; valid until the next callback. */
     void (*on_frame)(void *user, const uint8_t *rgba, int w, int h);
     void (*on_title)(void *user, const char *title);
+    void (*on_address)(void *user, const char *url);
     void (*on_status)(void *user, const char *text);
 } CtBrowserCallbacks;
 
