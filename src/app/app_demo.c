@@ -76,3 +76,17 @@ void app_selftest_tabsend(App *a) {
     app_close_rt(a, tab->active->data);
   CT_LOG("selftest: tabsend performed (tabs=%d)", a->layout.ntabs);
 }
+
+void app_selftest_manypanes(App *a) {
+  if (!getenv("CTERM_SELFTEST_MANYPANES"))
+    return;
+  CtTab *tab = ct_layout_active(&a->layout);
+  if (!tab)
+    return;
+  for (int i = 0; i < 150; i++) {
+    if (!app_split_pane(a, tab, tab->active,
+                        (i & 1) ? CT_SPLIT_Y : CT_SPLIT_X, NULL))
+      break;
+  }
+  CT_LOG("selftest: manypanes total=%d", app_total_panes(a));
+}

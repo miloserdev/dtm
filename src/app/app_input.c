@@ -61,15 +61,21 @@ PaneRt *pane_at(App *a, int x, int y) {
   CtTab *tab = ct_layout_active(&a->layout);
   if (!tab || !tab->root)
     return NULL;
-  CtPane *stack[256];
+  int total = count_leaf_panes(tab->root);
+  CtPane **stack = malloc(total ? (size_t)total * sizeof *stack : sizeof *stack);
+  if (!stack)
+    return NULL;
   int sp = 0;
   stack[sp++] = tab->root;
+  PaneRt *result = NULL;
   while (sp > 0) {
     CtPane *p = stack[--sp];
     if (p->leaf) {
       if (p->visible && p->data &&
-          ct_rect_contains(p->rect, (float)x, (float)y))
-        return p->data;
+          ct_rect_contains(p->rect, (float)x, (float)y)) {
+        result = p->data;
+        break;
+      }
     } else {
       if (p->b)
         stack[sp++] = p->b;
@@ -77,7 +83,8 @@ PaneRt *pane_at(App *a, int x, int y) {
         stack[sp++] = p->a;
     }
   }
-  return NULL;
+  free(stack);
+  return result;
 }
 
 void focus_pane(App *a, PaneRt *rt) {

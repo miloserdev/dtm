@@ -406,21 +406,26 @@ void app_build_scene(App *a) {
 
   CtTab *tab = ct_layout_active(&a->layout);
   if (tab && tab->root) {
-    CtPane *leaves[128];
+    int total = count_leaf_panes(tab->root);
+    CtPane **leaves =
+        malloc(total ? (size_t)total * sizeof *leaves : sizeof *leaves);
+    CtPane **stack =
+        malloc(total ? (size_t)total * sizeof *stack : sizeof *stack);
     int n = 0;
-    CtPane *stack[256];
     int sp = 0;
-    stack[sp++] = tab->root;
-    while (sp > 0 && n < (int)CT_ARRAY_LEN(leaves)) {
-      CtPane *p = stack[--sp];
-      if (p->leaf) {
-        if (p->visible)
-          leaves[n++] = p;
-      } else {
-        if (p->b)
-          stack[sp++] = p->b;
-        if (p->a)
-          stack[sp++] = p->a;
+    if (leaves && stack) {
+      stack[sp++] = tab->root;
+      while (sp > 0 && n < total) {
+        CtPane *p = stack[--sp];
+        if (p->leaf) {
+          if (p->visible)
+            leaves[n++] = p;
+        } else {
+          if (p->b)
+            stack[sp++] = p->b;
+          if (p->a)
+            stack[sp++] = p->a;
+        }
       }
     }
 
@@ -445,6 +450,8 @@ void app_build_scene(App *a) {
       if (rt && leaves[i] == tab->active)
         draw_cursor(a, rt);
     }
+    free(leaves);
+    free(stack);
   }
 
   draw_drag_overlays(a);

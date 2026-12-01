@@ -222,21 +222,26 @@ void app_action(App *a, const CtAction *action)
         if (idx < 0)
             return;
         CtTab *closing = a->layout.tabs[idx];
-        CtPane *leaves[128];
+        int total = count_leaf_panes(closing->root);
+        CtPane **leaves =
+            malloc(total ? (size_t)total * sizeof *leaves : sizeof *leaves);
+        CtPane **stack =
+            malloc(total ? (size_t)total * sizeof *stack : sizeof *stack);
         int n = 0;
-        CtPane *stack[256];
         int sp = 0;
-        if (closing->root)
-            stack[sp++] = closing->root;
-        while (sp > 0 && n < (int)CT_ARRAY_LEN(leaves)) {
-            CtPane *p = stack[--sp];
-            if (p->leaf)
-                leaves[n++] = p;
-            else {
-                if (p->b)
-                    stack[sp++] = p->b;
-                if (p->a)
-                    stack[sp++] = p->a;
+        if (leaves && stack) {
+            if (closing->root)
+                stack[sp++] = closing->root;
+            while (sp > 0 && n < total) {
+                CtPane *p = stack[--sp];
+                if (p->leaf)
+                    leaves[n++] = p;
+                else {
+                    if (p->b)
+                        stack[sp++] = p->b;
+                    if (p->a)
+                        stack[sp++] = p->a;
+                }
             }
         }
         for (int i = 0; i < n; i++) {
@@ -245,6 +250,8 @@ void app_action(App *a, const CtAction *action)
                 leaves[i]->data = NULL;
             }
         }
+        free(leaves);
+        free(stack);
         ct_layout_tab_close(&a->layout, idx);
         a->zoom = false;
         CT_LOG("action: close tab (%d left)", a->layout.ntabs);

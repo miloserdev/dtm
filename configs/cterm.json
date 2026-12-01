@@ -488,35 +488,121 @@
       "key": "q",
       "action": "mode.exit"
     }],
-  "tty_keybindings": [
-    { "key": "super+return", "mode": "normal", "action": "pane.zoom" },
-    { "key": "super+shift+return", "mode": "normal", "action": "tab.new" },
-    { "key": "super+p", "mode": "normal", "action": "command.open" },
-    { "key": "super+b", "mode": "normal", "action": "bars.toggle" },
-    { "key": "super+j", "mode": "normal", "action": "pane.next" },
-    { "key": "super+k", "mode": "normal", "action": "pane.prev" },
-    { "key": "super+tab", "mode": "normal", "action": "tab.prev" },
-    { "key": "super+shift+c", "mode": "normal", "action": "pane.close" },
-    { "key": "super+h", "mode": "normal", "action": "pane.resize_left" },
-    { "key": "super+l", "mode": "normal", "action": "pane.resize_right" },
-    { "key": "super+m", "mode": "normal", "action": "pane.zoom" },
-    { "key": "super+1", "mode": "normal", "action": "tab.select:1" },
-    { "key": "super+2", "mode": "normal", "action": "tab.select:2" },
-    { "key": "super+3", "mode": "normal", "action": "tab.select:3" },
-    { "key": "super+4", "mode": "normal", "action": "tab.select:4" },
-    { "key": "super+5", "mode": "normal", "action": "tab.select:5" },
-    { "key": "super+6", "mode": "normal", "action": "tab.select:6" },
-    { "key": "super+7", "mode": "normal", "action": "tab.select:7" },
-    { "key": "super+8", "mode": "normal", "action": "tab.select:8" },
-    { "key": "super+9", "mode": "normal", "action": "tab.select:9" },
-    { "key": "super+shift+1", "mode": "normal", "action": "tab.send:1" },
-    { "key": "super+shift+2", "mode": "normal", "action": "tab.send:2" },
-    { "key": "super+shift+3", "mode": "normal", "action": "tab.send:3" },
-    { "key": "super+shift+4", "mode": "normal", "action": "tab.send:4" },
-    { "key": "super+shift+5", "mode": "normal", "action": "tab.send:5" },
-    { "key": "super+shift+6", "mode": "normal", "action": "tab.send:6" },
-    { "key": "super+shift+7", "mode": "normal", "action": "tab.send:7" },
-    { "key": "super+shift+8", "mode": "normal", "action": "tab.send:8" },
-    { "key": "super+shift+9", "mode": "normal", "action": "tab.send:9" }
-  ]
+  "tty_keybindings": [{
+      "key": "super+return",
+      "mode": "normal",
+      "action": "pane.zoom"
+    }, {
+      "key": "super+shift+return",
+      "mode": "normal",
+      "action": "tab.new"
+    }, {
+      "key": "super+p",
+      "mode": "normal",
+      "action": "command.open"
+    }, {
+      "key": "super+b",
+      "mode": "normal",
+      "action": "bars.toggle"
+    }, {
+      "key": "super+j",
+      "mode": "normal",
+      "action": "pane.next"
+    }, {
+      "key": "super+k",
+      "mode": "normal",
+      "action": "pane.prev"
+    }, {
+      "key": "super+tab",
+      "mode": "normal",
+      "action": "tab.prev"
+    }, {
+      "key": "super+shift+c",
+      "mode": "normal",
+      "action": "pane.close"
+    }, {
+      "key": "super+h",
+      "mode": "normal",
+      "action": "pane.resize_left"
+    }, {
+      "key": "super+l",
+      "mode": "normal",
+      "action": "pane.resize_right"
+    }, {
+      "key": "super+m",
+      "mode": "normal",
+      "action": "pane.zoom"
+    }, {
+      "key": "super+1",
+      "mode": "normal",
+      "action": "tab.select:1"
+    }, {
+      "key": "super+2",
+      "mode": "normal",
+      "action": "tab.select:2"
+    }, {
+      "key": "super+3",
+      "mode": "normal",
+      "action": "tab.select:3"
+    }, {
+      "key": "super+4",
+      "mode": "normal",
+      "action": "tab.select:4"
+    }, {
+      "key": "super+5",
+      "mode": "normal",
+      "action": "tab.select:5"
+    }, {
+      "key": "super+6",
+      "mode": "normal",
+      "action": "tab.select:6"
+    }, {
+      "key": "super+7",
+      "mode": "normal",
+      "action": "tab.select:7"
+    }, {
+      "key": "super+8",
+      "mode": "normal",
+      "action": "tab.select:8"
+    }, {
+      "key": "super+9",
+      "mode": "normal",
+      "action": "tab.select:9"
+    }, {
+      "key": "super+shift+1",
+      "mode": "normal",
+      "action": "tab.send:1"
+    }, {
+      "key": "super+shift+2",
+      "mode": "normal",
+      "action": "tab.send:2"
+    }, {
+      "key": "super+shift+3",
+      "mode": "normal",
+      "action": "tab.send:3"
+    }, {
+      "key": "super+shift+4",
+      "mode": "normal",
+      "action": "tab.send:4"
+    }, {
+      "key": "super+shift+5",
+      "mode": "normal",
+      "action": "tab.send:5"
+    }, {
+      "key": "super+shift+6",
+      "mode": "normal",
+      "action": "tab.send:6"
+    }, {
+      "key": "super+shift+7",
+      "mode": "normal",
+      "action": "tab.send:7"
+    }, {
+      "key": "super+shift+8",
+      "mode": "normal",
+      "action": "tab.send:8"
+    }, {
+      "key": "super+shift+9",
+      "mode": "normal",
+      "action": "tab.send:9"
+    }]
 }

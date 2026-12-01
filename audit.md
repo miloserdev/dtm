@@ -535,7 +535,7 @@ protocols/ generated Wayland protocol inputs
 ### Remaining technical debt (next passes)
 
 - Split `app.c` into pane management, input, chrome, palette UI, reload and dev harness.
-- Replace fixed 128-pane cap and PTY/poll arrays with dynamic collections.
+- The 128-pane cap is removed: traversal stacks, the PTY poll array and dead-view list are sized dynamically from the actual pane count; a 150-split stress selftest runs under ASan (151 panes, no diagnostics).
 - Introduce explicit persisted-config vs resolved-runtime-style separation and decide `colors.*` precedence.
 - Lazy scrollback is implemented; full damage-rectangle rendering is still future work. Rendering is now event-driven, but a dirty frame still rebuilds and redraws the whole scene.
 - Full fbdev validation (mapping size, channel offsets, 24 bpp, poll errors) and X11 blur support. Input is shared through libinput, but DRM/fbdev still duplicate the software renderer; extract a shared software canvas/render core next.

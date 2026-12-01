@@ -177,12 +177,6 @@ int app_total_panes(App *a) {
 }
 
 CtTab *spawn_tab_spec(App *a, const char *spec) {
-  if (app_total_panes(a) >= CT_MAX_PANES) {
-    snprintf(a->status_msg, sizeof a->status_msg, "pane limit reached (%d)",
-             CT_MAX_PANES);
-    CT_WARN("pane limit reached (%d)", CT_MAX_PANES);
-    return NULL;
-  }
   CtTab *tab = ct_layout_tab_new(&a->layout);
   if (!tab)
     return NULL;
@@ -201,12 +195,6 @@ CtPane *app_split_pane(App *a, CtTab *tab, CtPane *leaf,
                               CtSplitAxis axis, const char *spec) {
   if (!tab || !leaf)
     return NULL;
-  if (app_total_panes(a) >= CT_MAX_PANES) {
-    snprintf(a->status_msg, sizeof a->status_msg, "pane limit reached (%d)",
-             CT_MAX_PANES);
-    CT_WARN("pane limit reached (%d)", CT_MAX_PANES);
-    return NULL;
-  }
   PaneRt *old_rt = leaf->data;
   CtPane *np = ct_layout_split(tab, leaf, axis);
   if (!np)
@@ -284,16 +272,22 @@ int count_leaf_panes(CtPane *p) {
 int active_pane_number(CtTab *tab) {
   if (!tab || !tab->root)
     return 0;
-  CtPane *stack[256];
+  int total = count_leaf_panes(tab->root);
+  CtPane **stack = malloc(total ? (size_t)total * sizeof *stack : sizeof *stack);
+  if (!stack)
+    return 0;
   int sp = 0;
   int idx = 0;
   stack[sp++] = tab->root;
+  int result = 0;
   while (sp > 0) {
     CtPane *p = stack[--sp];
     if (p->leaf) {
       idx++;
-      if (p == tab->active)
-        return idx;
+      if (p == tab->active) {
+        result = idx;
+        break;
+      }
     } else {
       if (p->b)
         stack[sp++] = p->b;
@@ -301,7 +295,8 @@ int active_pane_number(CtTab *tab) {
         stack[sp++] = p->a;
     }
   }
-  return 0;
+  free(stack);
+  return result;
 }
 
 void app_paste(App *a) {
@@ -443,15 +438,22 @@ void app_close_rt(App *a, PaneRt *rt) {
 }
 
 typedef struct {
-  struct pollfd fds[128];
-  PaneRt *rts[128];
+  struct pollfd *fds;
+  PaneRt **rts;
   int n;
 } PollCtx;
 
 typedef struct {
-  PaneRt *rts[128];
+  PaneRt **rts;
   int n;
 } DeadCtx;
+
+void count_view_fds(App *a, PaneRt *rt, void *user) {
+  (void)a;
+  int *n = user;
+  if (rt->view && rt->view->vt->fd && rt->view->vt->fd(rt->view) >= 0)
+    (*n)++;
+}
 
 void collect_view(App *a, PaneRt *rt, void *user) {
   (void)a;
@@ -459,7 +461,7 @@ void collect_view(App *a, PaneRt *rt, void *user) {
   if (!rt->view || !rt->view->vt->fd)
     return;
   int fd = rt->view->vt->fd(rt->view);
-  if (fd < 0 || ctx->n >= (int)CT_ARRAY_LEN(ctx->fds))
+  if (fd < 0)
     return;
   ctx->fds[ctx->n].fd = fd;
   ctx->fds[ctx->n].events = POLLIN;
@@ -485,8 +487,7 @@ void flush_view(App *a, PaneRt *rt, void *user) {
 void check_dead(App *a, PaneRt *rt, void *user) {
   (void)a;
   DeadCtx *ctx = user;
-  if (rt->view && rt->view->vt->dead && rt->view->vt->dead(rt->view) &&
-      ctx->n < (int)CT_ARRAY_LEN(ctx->rts))
+  if (rt->view && rt->view->vt->dead && rt->view->vt->dead(rt->view))
     ctx->rts[ctx->n++] = rt;
 }
 
@@ -509,24 +510,39 @@ void each_pane(App *a, void (*fn)(App *, PaneRt *, void *), void *user) {
 }
 
 void app_poll_ptys(App *a) {
-  PollCtx ctx;
-  memset(&ctx, 0, sizeof ctx);
-  each_pane(a, collect_view, &ctx);
-  if (ctx.n > 0)
-    poll(ctx.fds, (nfds_t)ctx.n, 0);
-
-  for (int i = 0; i < ctx.n; i++) {
-    if (!(ctx.fds[i].revents & (POLLIN | POLLHUP | POLLERR)))
-      continue;
-    pump_view(a, ctx.rts[i], NULL);
+  int nfds = 0;
+  each_pane(a, count_view_fds, &nfds);
+  if (nfds > 0) {
+    PollCtx ctx;
+    memset(&ctx, 0, sizeof ctx);
+    ctx.fds = malloc((size_t)nfds * sizeof *ctx.fds);
+    ctx.rts = malloc((size_t)nfds * sizeof *ctx.rts);
+    if (ctx.fds && ctx.rts) {
+      each_pane(a, collect_view, &ctx);
+      if (ctx.n > 0)
+        poll(ctx.fds, (nfds_t)ctx.n, 0);
+      for (int i = 0; i < ctx.n; i++) {
+        if (!(ctx.fds[i].revents & (POLLIN | POLLHUP | POLLERR)))
+          continue;
+        pump_view(a, ctx.rts[i], NULL);
+      }
+    }
+    free(ctx.fds);
+    free(ctx.rts);
   }
 
   each_pane(a, flush_view, NULL);
 
+  int total = app_total_panes(a);
   DeadCtx dead;
   memset(&dead, 0, sizeof dead);
-  each_pane(a, check_dead, &dead);
-  for (int i = 0; i < dead.n; i++)
-    app_close_rt(a, dead.rts[i]);
+  dead.rts = malloc(total ? (size_t)total * sizeof *dead.rts
+                         : sizeof *dead.rts);
+  if (dead.rts) {
+    each_pane(a, check_dead, &dead);
+    for (int i = 0; i < dead.n; i++)
+      app_close_rt(a, dead.rts[i]);
+    free(dead.rts);
+  }
 }
 

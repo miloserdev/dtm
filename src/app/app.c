@@ -129,6 +129,7 @@ bool app_init(App *a, CtConfig *cfg) {
   app_update_title(a);
   app_selftest_mouse(a);
   app_selftest_tabsend(a);
+  app_selftest_manypanes(a);
 
   const char *selftest_cmd = getenv("CTERM_SELFTEST_CMD");
   if (selftest_cmd && *selftest_cmd) {
@@ -208,8 +209,9 @@ bool app_init(App *a, CtConfig *cfg) {
 void app_shutdown(App *a) {
   if (a->be)
     app_capture_mouse(a, false);
-  for (int i = 0; i < a->layout.ntabs; i++) {
-    CtPane *stack[256];
+  int total = app_total_panes(a);
+  CtPane **stack = malloc(total ? (size_t)total * sizeof *stack : sizeof *stack);
+  for (int i = 0; i < a->layout.ntabs && stack; i++) {
     int sp = 0;
     if (a->layout.tabs[i]->root)
       stack[sp++] = a->layout.tabs[i]->root;
@@ -228,6 +230,7 @@ void app_shutdown(App *a) {
       }
     }
   }
+  free(stack);
   ct_layout_free(&a->layout);
   ct_keys_free(&a->keys);
   ct_scene_free(&a->scene);
