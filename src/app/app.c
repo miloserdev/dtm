@@ -73,7 +73,7 @@ bool app_init(App *a, CtConfig *cfg) {
   if (!a->be->init(a->be, cfg, a->err, sizeof a->err))
     return false;
 
-  a->tty_keys = a->be->own_input;
+  a->tty_keys = a->be->own_input || getenv("CTERM_TTY_KEYS") != NULL;
   ct_keys_init(&a->keys, cfg, a->tty_keys);
 
   if (!app_fonts_load(a, a->err, sizeof a->err))
