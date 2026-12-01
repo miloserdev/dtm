@@ -85,6 +85,30 @@ int main(void)
                          CT_MOD_CTRL | CT_MOD_SHIFT, &act));
     CHECK(act.id == CT_ACT_QUIT);
 
+    CtAction parsed;
+    CHECK(ct_action_parse("tab.send:7", &parsed));
+    CHECK(parsed.id == CT_ACT_TAB_SEND && parsed.arg == 7);
+    CHECK(ct_action_parse("view.navigate@https://example.com", &parsed));
+    CHECK(parsed.id == CT_ACT_VIEW_NAVIGATE &&
+          strcmp(parsed.payload, "https://example.com") == 0);
+    CHECK(ct_action_parse("bars.toggle", &parsed));
+    CHECK(parsed.id == CT_ACT_BARS_TOGGLE);
+    CHECK(ct_action_parse("view.back", &parsed));
+    CHECK(parsed.id == CT_ACT_VIEW_BACK);
+    CHECK(ct_action_parse("view.forward", &parsed));
+    CHECK(parsed.id == CT_ACT_VIEW_FORWARD);
+    CHECK(ct_action_parse("view.reload", &parsed));
+    CHECK(parsed.id == CT_ACT_VIEW_RELOAD);
+
+    /* tty profile hints resolve through the loaded tty bindings */
+    ct_keys_free(&keys);
+    ct_keys_init(&keys, &cfg, true);
+    const char *hint =
+        ct_keys_key_for_action(&keys, CT_MODE_NORMAL, "tab.send:1");
+    CHECK(hint && strcmp(hint, "super+shift+1") == 0);
+    hint = ct_keys_key_for_action(&keys, CT_MODE_NORMAL, "tab.select:3");
+    CHECK(hint && strcmp(hint, "super+3") == 0);
+
     ct_keys_free(&keys);
     ct_config_free(&cfg);
 
