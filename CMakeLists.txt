@@ -172,6 +172,11 @@ add_executable(test_font tests/test_font.c)
 target_link_libraries(test_font PRIVATE cterm_core)
 add_test(NAME font COMMAND test_font)
 
+add_executable(test_soft_render tests/test_soft_render.c backends/soft_render.c)
+target_include_directories(test_soft_render PRIVATE backends)
+target_link_libraries(test_soft_render PRIVATE cterm_core)
+add_test(NAME soft_render COMMAND test_soft_render)
+
 add_executable(test_theme tests/test_theme.c)
 target_link_libraries(test_theme PRIVATE cterm_core)
 add_test(NAME theme COMMAND test_theme
