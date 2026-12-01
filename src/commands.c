@@ -321,11 +321,12 @@ static int h_viewnames_toggle(args_context_t *ctx)
 static int h_view_change(args_context_t *ctx)
 {
     static const char *const modules[] = {"terminal", "dummy", "picture",
-                                          "image", "browser"};
-    const char *m = match_word(arg1(ctx), modules, 5);
+                                          "image", "browser", "cef"};
+    const char *m = match_word(arg1(ctx), modules, 6);
     if (!m) {
         out_fmt(ctx,
-                "usage: view change terminal|dummy|picture|browser [url/path]");
+                "usage: view change terminal|dummy|picture|browser|cef "
+                "[url/path]");
         return 0;
     }
     char action[CMD_ACTION_MAX];

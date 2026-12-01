@@ -168,23 +168,17 @@ static bool cv_key(CtPaneView *view, uint32_t keysym, uint8_t mods,
             return true;
         case XKB_KEY_Left:
             if (v->addr_pos > 0) {
-                uint32_t cp = 0;
-                int n = ct_utf8_decode(v->address, v->addr_pos, &cp);
-                if (n > 0) {
-                    int start = v->addr_pos - n;
-                    int prev = 0;
-                    int i = 0;
-                    while (i < start) {
-                        uint32_t c2 = 0;
-                        int adv = ct_utf8_decode(v->address + i, start - i, &c2);
-                        if (adv <= 0)
-                            break;
-                        prev = i;
-                        i += adv;
-                    }
-                    (void)cp;
-                    v->addr_pos = prev;
+                int start = 0, prev = 0;
+                while (start < v->addr_pos) {
+                    uint32_t cp = 0;
+                    int adv = ct_utf8_decode(v->address + start,
+                                              v->addr_pos - start, &cp);
+                    if (adv <= 0)
+                        break;
+                    prev = start;
+                    start += adv;
                 }
+                v->addr_pos = prev;
             }
             if (v->host->redraw)
                 v->host->redraw(v->host->user);

@@ -225,6 +225,10 @@ bool ct_cef_init(char *err, size_t errsz)
     snprintf(locales, sizeof locales, "%s/locales", cef_res_path);
     p_str_set(locales, strlen(locales), &settings.locales_dir_path, 1);
 
+    typedef int (*fn_api_version)(void);
+    fn_api_version pav = (fn_api_version)dlsym(cef_lib, "cef_api_version");
+    CT_LOG("cef: lib api version %d (padded structs)", pav ? pav() : -999);
+
     int rc = p_initialize(&args, &settings, app, NULL);
     if (rc < 0) {
         snprintf(err, errsz, "cef_initialize failed (rc %d); see CEF log", rc);
