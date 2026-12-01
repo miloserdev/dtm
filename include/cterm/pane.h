@@ -16,6 +16,8 @@ typedef struct CtViewHost {
     void (*bell)(void *user);
     bool (*clipboard_get)(void *user, char *buf, size_t cap);
     bool (*clipboard_set)(void *user, const char *text);
+    /* Ask the app to open another view next to this one (popups, links). */
+    void (*open_view)(void *user, const char *spec);
 } CtViewHost;
 
 typedef enum {

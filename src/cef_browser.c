@@ -124,6 +124,8 @@ struct CtCefBrowser {
     bool addr_dirty;
     char status[600];
     bool status_dirty;
+    char popup_url[600];
+    bool popup_dirty;
     char pending_url[600];
 };
 
@@ -526,11 +528,16 @@ static CtCefBrowser *g_browsers;
 void ct_cef_pump(void)
 {
     pthread_mutex_lock(&g_list_lock);
-    for (CtCefBrowser *b = g_browsers; b; b = b->next) {
+    CtCefBrowser *b = g_browsers;
+    while (b) {
+        /* Callbacks must run without the list lock: they can spawn new
+         * browsers (ct_cef_spawn takes it) or destroy views. */
+        CtCefBrowser *next = b->next;
         uint8_t *frame = NULL;
         int fw = 0, fh = 0;
         char title[600] = {0}, address[600] = {0}, status[600] = {0};
-        bool t = false, a = false, st = false;
+        char popup[600] = {0};
+        bool t = false, a = false, st = false, pp = false;
         pthread_mutex_lock(&b->lock);
         frame = b->frame;
         b->frame = NULL;
@@ -551,7 +558,13 @@ void ct_cef_pump(void)
             b->status_dirty = false;
             st = true;
         }
+        if (b->popup_dirty) {
+            snprintf(popup, sizeof popup, "%s", b->popup_url);
+            b->popup_dirty = false;
+            pp = popup[0] != '\0';
+        }
         pthread_mutex_unlock(&b->lock);
+        pthread_mutex_unlock(&g_list_lock);
 
         if (t && b->cb.on_title)
             b->cb.on_title(b->user, title);
@@ -559,6 +572,8 @@ void ct_cef_pump(void)
             b->cb.on_address(b->user, address);
         if (st && b->cb.on_status)
             b->cb.on_status(b->user, status);
+        if (pp && b->cb.on_popup)
+            b->cb.on_popup(b->user, popup);
         if (frame && fw > 0 && fh > 0 && b->cb.on_frame) {
             size_t n = (size_t)fw * (size_t)fh;
             uint8_t *rgba = malloc(n * 4);
@@ -574,6 +589,9 @@ void ct_cef_pump(void)
             }
         }
         free(frame);
+
+        pthread_mutex_lock(&g_list_lock);
+        b = next;
     }
     pthread_mutex_unlock(&g_list_lock);
 }
@@ -763,6 +781,43 @@ static void lh_on_before_close(struct _cef_life_span_handler_t *self,
         browser->base.release(&browser->base);
 }
 
+static int lh_on_before_popup(struct _cef_life_span_handler_t *self,
+                              struct _cef_browser_t *browser,
+                              struct _cef_frame_t *frame, int popup_id,
+                              const cef_string_t *target_url,
+                              const cef_string_t *target_frame_name,
+                              cef_window_open_disposition_t target_disposition,
+                              int user_gesture,
+                              const cef_popup_features_t *popupFeatures,
+                              struct _cef_window_info_t *windowInfo,
+                              struct _cef_client_t **client,
+                              struct _cef_browser_settings_t *settings,
+                              struct _cef_dictionary_value_t **extra_info,
+                              int *no_javascript_access)
+{
+    (void)browser;
+    (void)frame;
+    (void)popup_id;
+    (void)target_frame_name;
+    (void)target_disposition;
+    (void)popupFeatures;
+    (void)windowInfo;
+    (void)client;
+    (void)settings;
+    (void)extra_info;
+    (void)no_javascript_access;
+    CtCefBrowser *b = ((MyLH *)self)->b;
+    /* Never create a separate OS window: cancel and, for real clicks, hand
+     * the URL to the app so it can open a pane next to this one. */
+    if (user_gesture) {
+        pthread_mutex_lock(&b->lock);
+        str16_to_utf8(target_url, b->popup_url, sizeof b->popup_url);
+        b->popup_dirty = b->popup_url[0] != '\0';
+        pthread_mutex_unlock(&b->lock);
+    }
+    return 1;
+}
+
 static void loh_on_load_error(struct _cef_load_handler_t *self,
                               struct _cef_browser_t *browser,
                               struct _cef_frame_t *frame,
@@ -892,6 +947,7 @@ CtCefBrowser *ct_cef_spawn(const char *url, const CtBrowserCallbacks *cb,
 
     b->lh->lh.on_after_created = lh_on_after_created;
     b->lh->lh.on_before_close = lh_on_before_close;
+    b->lh->lh.on_before_popup = lh_on_before_popup;
 
     b->loh->loh.on_load_error = loh_on_load_error;
 

@@ -13,6 +13,9 @@ typedef struct {
     void (*on_title)(void *user, const char *title);
     void (*on_address)(void *user, const char *url);
     void (*on_status)(void *user, const char *text);
+    /* A user-gesture popup (target=_blank etc.) was canceled: the app should
+     * open the URL itself, e.g. as a new pane next to the browser. */
+    void (*on_popup)(void *user, const char *url);
 } CtBrowserCallbacks;
 
 CtBrowser *ct_browser_spawn(const char *url, const CtBrowserCallbacks *cb,

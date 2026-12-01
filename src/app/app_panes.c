@@ -80,6 +80,29 @@ bool host_clip_set(void *user, const char *text) {
   return rt->app->be->clipboard_set(rt->app->be, text);
 }
 
+void host_open_view(void *user, const char *spec) {
+  PaneRt *rt = user;
+  if (!rt || !rt->app || !spec || !*spec)
+    return;
+  CtPane *leaf = rt->pane;
+  if (!leaf || !rt->tab)
+    return;
+  /* Split beside the current pane: side-by-side when wide, stacked when
+   * the pane is taller than it is wide. */
+  CtSplitAxis axis = leaf->content.h > leaf->content.w ? CT_SPLIT_Y
+                                                       : CT_SPLIT_X;
+  CT_LOG("host_open_view: split %s axis=%d", spec, (int)axis);
+  if (!app_split_pane(rt->app, rt->tab, leaf, axis, spec)) {
+    snprintf(rt->app->status_msg, sizeof rt->app->status_msg,
+             "cannot open %s", spec);
+    return;
+  }
+  rt->app->zoom = false;
+  app_relayout(rt->app);
+  app_update_title(rt->app);
+  rt->app->dirty = true;
+}
+
 void app_free_rt(App *a, PaneRt *rt) {
   (void)a;
   if (!rt)
@@ -144,6 +167,7 @@ PaneRt *spawn_view_rt(App *a, CtTab *tab, CtPane *pane,
   rt->host.bell = rt_bell;
   rt->host.clipboard_get = host_clip_get;
   rt->host.clipboard_set = host_clip_set;
+  rt->host.open_view = host_open_view;
 
   char type[24];
   const char *arg = NULL;

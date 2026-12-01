@@ -54,6 +54,16 @@ static void on_title(void *user, const char *title)
         v->host->title(v->host->user, v->title);
 }
 
+static void on_popup(void *user, const char *url)
+{
+    CefView *v = user;
+    if (!v->host->open_view || !url || !*url)
+        return;
+    char spec[640];
+    snprintf(spec, sizeof spec, "cef:%.620s", url);
+    v->host->open_view(v->host->user, spec);
+}
+
 static void on_address(void *user, const char *url)
 {
     CefView *v = user;
@@ -458,6 +468,7 @@ CtPaneView *ct_view_cef_new(CtViewHost *host, const char *arg,
         .on_title = on_title,
         .on_address = on_address,
         .on_status = on_status,
+        .on_popup = on_popup,
     };
     v->b = ct_cef_spawn(arg && *arg ? arg : NULL, &cb, v, err, errsz);
     if (!v->b) {
