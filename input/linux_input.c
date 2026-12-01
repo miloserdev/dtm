@@ -10,8 +10,9 @@
 #include <poll.h>
 #include <unistd.h>
 #include <xkbcommon/xkbcommon.h>
+#include <xkbcommon/xkbcommon-keysyms.h>
 
-#define INPUT_QUEUE_CAP 512
+#define INPUT_QUEUE_CAP 1024
 
 struct CtLinuxInput {
     struct udev *udev;
@@ -34,6 +35,7 @@ struct CtLinuxInput {
     int click_count;
 
     uint32_t repeat_sym;
+    uint16_t repeat_kc;
     uint8_t repeat_mods;
     bool repeat_active;
     char repeat_text[64];
@@ -63,8 +65,23 @@ static const struct libinput_interface input_interface = {
 
 static void qpush(CtLinuxInput *in, const CtInputEvent *ev)
 {
-    if (in->qc >= INPUT_QUEUE_CAP)
+    /* Coalesce mouse motion: a fast pointer must not push anything else
+     * (notably key release) out of the queue. */
+    if (ev->type == CT_INPUT_MOUSE_MOVE && in->qc > 0) {
+        int last = (in->qt + INPUT_QUEUE_CAP - 1) % INPUT_QUEUE_CAP;
+        if (in->q[last].type == CT_INPUT_MOUSE_MOVE) {
+            in->q[last] = *ev;
+            return;
+        }
+    }
+    if (in->qc >= INPUT_QUEUE_CAP) {
+        /* Full: dropping motion is harmless, dropping keys desyncs state. */
+        if (ev->type == CT_INPUT_MOUSE_MOVE)
+            return;
+        CT_WARN("input: queue overflow, dropping event type %d",
+                (int)ev->type);
         return;
+    }
     in->q[in->qt] = *ev;
     in->qt = (in->qt + 1) % INPUT_QUEUE_CAP;
     in->qc++;
@@ -195,7 +212,10 @@ static void handle_keyboard(CtLinuxInput *in, struct libinput_event *lev)
         queue_key(in, sym, mods, pressed, false);
 
     if (!pressed) {
-        if (in->repeat_active && in->repeat_sym == sym)
+        /* Release stops autorepeat unconditionally for the repeating key;
+         * matching by keycode survives layouts where the symbol changed. */
+        if (in->repeat_active &&
+            (in->repeat_kc == kc || in->repeat_sym == sym))
             in->repeat_active = false;
         return;
     }
@@ -206,8 +226,16 @@ static void handle_keyboard(CtLinuxInput *in, struct libinput_event *lev)
                                sizeof utf);
     if (utf[0] && (unsigned char)utf[0] >= 0x20)
         queue_text(in, utf);
+    if (sym == XKB_KEY_Shift_L || sym == XKB_KEY_Shift_R ||
+        sym == XKB_KEY_Control_L || sym == XKB_KEY_Control_R ||
+        sym == XKB_KEY_Alt_L || sym == XKB_KEY_Alt_R ||
+        sym == XKB_KEY_Super_L || sym == XKB_KEY_Super_R ||
+        sym == XKB_KEY_Meta_L || sym == XKB_KEY_Meta_R ||
+        sym == XKB_KEY_Caps_Lock || sym == XKB_KEY_ISO_Level3_Shift)
+        return; /* modifier-only: nothing to autorepeat */
     in->repeat_active = sym != 0;
     in->repeat_sym = sym;
+    in->repeat_kc = (uint16_t)kc;
     in->repeat_mods = mods;
     in->repeat_text[0] = '\0';
     if (utf[0] && (unsigned char)utf[0] >= 0x20)
@@ -312,6 +340,7 @@ static void handle_event(CtLinuxInput *in, struct libinput_event *lev)
     case LIBINPUT_EVENT_DEVICE_REMOVED:
         if (in->device_count > 0)
             in->device_count--;
+        in->repeat_active = false;
         break;
     case LIBINPUT_EVENT_KEYBOARD_KEY:
         handle_keyboard(in, lev);
@@ -465,22 +494,46 @@ int ct_linux_input_device_count(const CtLinuxInput *in)
     return in ? in->device_count : 0;
 }
 
+void ct_linux_input_tick(CtLinuxInput *in)
+{
+    if (in)
+        update_repeat(in);
+}
+
+int ct_linux_input_timeout(CtLinuxInput *in, int timeout_ms)
+{
+    if (!in || !in->repeat_active)
+        return timeout_ms;
+    int64_t d = (int64_t)in->repeat_next_ms - (int64_t)ct_now_ms();
+    if (d < 0)
+        d = 0;
+    return d < timeout_ms ? (int)d : timeout_ms;
+}
+
+void ct_linux_input_dispatch(CtLinuxInput *in)
+{
+    if (!in || in->fd < 0)
+        return;
+    struct pollfd p = {.fd = in->fd, .events = POLLIN, .revents = 0};
+    if (poll(&p, 1, 0) > 0)
+        dispatch_events(in);
+}
+
 void ct_linux_input_wait(CtLinuxInput *in, int timeout_ms)
 {
     if (!in)
         return;
     update_repeat(in);
-    if (in->qc > 0)
-        return;
+    /* Always poll libinput, even with a queue backlog: key releases and
+     * pointer events must never be delayed behind queued repeats. */
     if (in->fd >= 0) {
         struct pollfd p = {.fd = in->fd, .events = POLLIN, .revents = 0};
-        int r = poll(&p, 1, timeout_ms);
-        if (r < 0 && errno != EINTR) {
-            CT_WARN("input: poll failed: %s", strerror(errno));
-            return;
-        }
+        int wait_ms = ct_linux_input_timeout(in, timeout_ms);
+        int r = poll(&p, 1, wait_ms);
         if (r > 0)
             dispatch_events(in);
+        else if (r < 0 && errno != EINTR)
+            CT_WARN("input: poll failed: %s", strerror(errno));
     } else if (timeout_ms > 0) {
         poll(NULL, 0, timeout_ms);
     }

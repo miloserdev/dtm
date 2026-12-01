@@ -15,6 +15,12 @@ void ct_linux_input_wait(CtLinuxInput *input, int timeout_ms);
 int ct_linux_input_poll(CtLinuxInput *input, CtInputEvent *out, int max);
 bool ct_linux_input_pointer(const CtLinuxInput *input, int *x, int *y);
 
+/* Multiplexing helpers: backends that poll several fds (e.g. DRM page flip
+ * events) use these to keep keyboard/mouse responsive. */
+void ct_linux_input_tick(CtLinuxInput *input);              /* due repeats */
+int ct_linux_input_timeout(CtLinuxInput *input, int timeout_ms);
+void ct_linux_input_dispatch(CtLinuxInput *input);          /* if readable */
+
 /* Put the controlling VT into KD_GRAPHICS while a KMS/fb backend owns the
  * screen, and restore the previous mode afterwards. Returns -1 if the tty is
  * not available. */

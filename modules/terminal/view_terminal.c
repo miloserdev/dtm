@@ -462,7 +462,9 @@ static void tv_pump(CtPaneView *view)
         return;
     char buf[16384];
     bool got = false;
-    for (;;) {
+    /* Bounded drain: a process flooding its pty must not starve input
+     * handling or other panes (the remainder is read next iteration). */
+    for (int i = 0; i < 64; i++) {
         ssize_t r = ct_pty_read(v->pty, buf, sizeof buf);
         if (r > 0) {
             ct_term_feed(v->term, (const uint8_t *)buf, (size_t)r);

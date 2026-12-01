@@ -38,6 +38,7 @@ typedef struct {
     int mx, my;
     bool have_mouse;
     CtLinuxInput *input;
+    drmEventContext drm_ev;
 
     CtInputEvent q[FB_EVQ_CAP];
     int qh, qt, qc;
@@ -330,20 +331,17 @@ static void drm_wait_flip(Fb *f)
 {
   if (!f->flip_pending)
     return;
-  drmEventContext ev = {0};
-  ev.version = DRM_EVENT_CONTEXT_VERSION;
-  ev.page_flip_handler = drm_page_flip_done;
-  for (int i = 0; i < 20 && f->flip_pending; i++) {
+  /* Flip events are normally consumed by the combined poll in fb_wait();
+   * this is only a bounded fallback for presentations outside that cadence. */
+  for (int i = 0; i < 4 && f->flip_pending; i++) {
     struct pollfd p = {.fd = f->fd, .events = POLLIN, .revents = 0};
-    int r = poll(&p, 1, 5);
+    int r = poll(&p, 1, 2);
     if (r < 0 && errno == EINTR)
       continue;
     if (r <= 0)
       break;
-    drmHandleEvent(f->fd, &ev);
+    drmHandleEvent(f->fd, &f->drm_ev);
   }
-  if (f->flip_pending)
-    CT_WARN("drm: page flip event timeout");
   f->flip_pending = false;
 }
 
@@ -478,6 +476,8 @@ static bool fb_init(CtBackend *be, const CtConfig *cfg, char *err, size_t errsz)
   f->input = ct_linux_input_create(f->w, f->h, err, errsz);
   if (!f->input)
     return false;
+  f->drm_ev.version = DRM_EVENT_CONTEXT_VERSION;
+  f->drm_ev.page_flip_handler = drm_page_flip_done;
 
   const char *dump = getenv("CTERM_DRM_DUMP");
   if (dump && *dump) {
@@ -543,7 +543,35 @@ static void fb_wait(CtBackend *be, int timeout_ms)
         poll(NULL, 0, timeout_ms);
         return;
     }
-    ct_linux_input_wait(f->input, timeout_ms);
+    ct_linux_input_tick(f->input);
+    /* One poll for every event source: keyboard/mouse, DRM page flips and
+     * whatever arrives meanwhile must not wait on each other. */
+    struct pollfd pfd[2];
+    int n = 0, li_idx = -1, drm_idx = -1;
+    int li_fd = ct_linux_input_fd(f->input);
+    if (li_fd >= 0) {
+        li_idx = n;
+        pfd[n].fd = li_fd;
+        pfd[n].events = POLLIN;
+        pfd[n].revents = 0;
+        n++;
+    }
+    if (f->fd >= 0) {
+        drm_idx = n;
+        pfd[n].fd = f->fd;
+        pfd[n].events = POLLIN;
+        pfd[n].revents = 0;
+        n++;
+    }
+    int wait_ms = ct_linux_input_timeout(f->input, timeout_ms);
+    int r = poll(pfd, (nfds_t)n, wait_ms);
+    if (r > 0) {
+        if (li_idx >= 0 && (pfd[li_idx].revents & POLLIN))
+            ct_linux_input_dispatch(f->input);
+        if (drm_idx >= 0 && (pfd[drm_idx].revents & POLLIN))
+            drmHandleEvent(f->fd, &f->drm_ev);
+    }
+    ct_linux_input_tick(f->input);
     f->have_mouse = ct_linux_input_pointer(f->input, &f->mx, &f->my);
 }
 
