@@ -84,6 +84,20 @@ void app_action(App *a, const CtAction *action)
                      err);
         return;
     }
+    case CT_ACT_BARS_TOGGLE: {
+        a->cfg->show_tab_bar = !a->cfg->show_tab_bar;
+        a->cfg->show_status_bar = !a->cfg->show_status_bar;
+        char err[256] = {0};
+        bool saved = ct_config_save_ui(a->cfg, err, sizeof err);
+        snprintf(a->status_msg, sizeof a->status_msg, "bars %s%s",
+                 a->cfg->show_tab_bar ? "shown" : "hidden",
+                 saved ? " (saved)" : "");
+        CT_LOG("bars %s; %s", a->cfg->show_tab_bar ? "shown" : "hidden",
+               saved ? "saved to config" : err);
+        app_relayout(a);
+        a->dirty = true;
+        return;
+    }
     case CT_ACT_TABBAR_TOGGLE:
     case CT_ACT_STATUSBAR_TOGGLE:
     case CT_ACT_VIEWNAMES_TOGGLE: {

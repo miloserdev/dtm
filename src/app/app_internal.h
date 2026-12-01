@@ -85,6 +85,7 @@ struct App {
   uint64_t last_cfg_check;
   double last_present;
   bool swallow_text;
+  bool tty_keys;
   char err[512];
 
   bool cmd_active;
@@ -171,7 +172,7 @@ void app_forward_key(App *a, const CtInputEvent *ev);
 void app_handle_key(App *a, const CtInputEvent *ev);
 PaneRt *pane_at(App *a, int x, int y);
 void focus_pane(App *a, PaneRt *rt);
-bool tab_bar_click(App *a, int x, int y);
+bool tab_bar_click(App *a, int x, int y, uint8_t mods, int button);
 void app_update_cursor(App *a);
 void app_capture_mouse(App *a, bool enabled);
 void drag_reset(App *a);

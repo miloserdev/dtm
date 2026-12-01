@@ -292,6 +292,11 @@ static int h_tabbar_toggle(args_context_t *ctx)
     return apply(ctx, "tabbar.toggle");
 }
 
+static int h_bars_toggle(args_context_t *ctx)
+{
+    return apply(ctx, "bars.toggle");
+}
+
 static int h_statusbar_toggle(args_context_t *ctx)
 {
     return apply(ctx, "statusbar.toggle");
@@ -449,6 +454,7 @@ static args_command_t root_table[] = {
     {"copy", h_copy, NULL, 0, "copy the terminal selection", NULL},
     {"paste", h_paste, NULL, 0, "paste the clipboard", NULL},
     {"help", h_help, NULL, 0, "show command tree (optionally: help tab|pane)", NULL},
+    {"bars", h_bars_toggle, NULL, 0, "toggle tab and status bars", NULL},
     {"quit", h_quit, NULL, 0, "quit cterm", NULL},
     {NULL, NULL, NULL, 0, NULL, NULL},
 };
@@ -512,6 +518,8 @@ static const CtPaletteItem k_palette[] = {
      false},
     {"Theme", "Light", "Use the VSCode light theme", "theme light",
      "theme.light", false},
+    {"View", "Toggle Bars", "Show or hide the tab and status bars", "bars",
+     "bars.toggle", false},
     {"View", "Toggle Tab Bar", "Show or hide the tab bar", "view tabs",
      "tabbar.toggle", false},
     {"View", "Toggle Status Bar", "Show or hide the status bar",

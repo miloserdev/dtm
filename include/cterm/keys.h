@@ -20,7 +20,8 @@ typedef struct {
     int len;
 } CtKeys;
 
-void ct_keys_init(CtKeys *keys, const CtConfig *cfg);
+/* tty=true also loads cfg->tty_keybinds (higher priority, DWM-style). */
+void ct_keys_init(CtKeys *keys, const CtConfig *cfg, bool tty);
 void ct_keys_free(CtKeys *keys);
 bool ct_keys_action(const CtKeys *keys, CtMode mode, uint32_t keysym,
                     uint8_t mods, CtAction *out);

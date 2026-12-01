@@ -126,28 +126,65 @@ static void copy_str(char *dst, size_t n, const char *src)
     snprintf(dst, n, "%s", src ? src : "");
 }
 
-static void keybinds_upsert(CtConfig *cfg, const char *mode, const char *key,
-                            const char *action)
+static const CtKeybind k_default_tty_keybinds[] = {
+    {"super+return", "normal", "pane.zoom"},
+    {"super+shift+return", "normal", "tab.new"},
+    {"super+p", "normal", "command.open"},
+    {"super+b", "normal", "bars.toggle"},
+    {"super+j", "normal", "pane.next"},
+    {"super+k", "normal", "pane.prev"},
+    {"super+tab", "normal", "tab.prev"},
+    {"super+shift+c", "normal", "pane.close"},
+    {"super+h", "normal", "pane.resize_left"},
+    {"super+l", "normal", "pane.resize_right"},
+    {"super+m", "normal", "pane.zoom"},
+    {"super+1", "normal", "tab.select:1"},
+    {"super+2", "normal", "tab.select:2"},
+    {"super+3", "normal", "tab.select:3"},
+    {"super+4", "normal", "tab.select:4"},
+    {"super+5", "normal", "tab.select:5"},
+    {"super+6", "normal", "tab.select:6"},
+    {"super+7", "normal", "tab.select:7"},
+    {"super+8", "normal", "tab.select:8"},
+    {"super+9", "normal", "tab.select:9"},
+    {"super+shift+1", "normal", "tab.send:1"},
+    {"super+shift+2", "normal", "tab.send:2"},
+    {"super+shift+3", "normal", "tab.send:3"},
+    {"super+shift+4", "normal", "tab.send:4"},
+    {"super+shift+5", "normal", "tab.send:5"},
+    {"super+shift+6", "normal", "tab.send:6"},
+    {"super+shift+7", "normal", "tab.send:7"},
+    {"super+shift+8", "normal", "tab.send:8"},
+    {"super+shift+9", "normal", "tab.send:9"},
+};
+
+static void keybinds_upsert_arr(CtKeybind **arr, int *n, const char *mode,
+                               const char *key, const char *action)
 {
     if (!key[0] || !action[0])
         return;
-    for (int i = 0; i < cfg->nkeybinds; i++) {
-        if (strcmp(cfg->keybinds[i].mode, mode) == 0 &&
-            strcmp(cfg->keybinds[i].key, key) == 0) {
-            copy_str(cfg->keybinds[i].action, sizeof cfg->keybinds[i].action, action);
+    for (int i = 0; i < *n; i++) {
+        if (strcmp((*arr)[i].mode, mode) == 0 &&
+            strcmp((*arr)[i].key, key) == 0) {
+            copy_str((*arr)[i].action, sizeof(*arr)[i].action, action);
             return;
         }
     }
-    CtKeybind *p = realloc(cfg->keybinds,
-                           (size_t)(cfg->nkeybinds + 1) * sizeof *p);
+    CtKeybind *p = realloc(*arr, (size_t)(*n + 1) * sizeof *p);
     if (!p)
         return;
-    cfg->keybinds = p;
-    CtKeybind *kb = &cfg->keybinds[cfg->nkeybinds++];
+    *arr = p;
+    CtKeybind *kb = &(*arr)[(*n)++];
     memset(kb, 0, sizeof *kb);
     copy_str(kb->key, sizeof kb->key, key);
     copy_str(kb->mode, sizeof kb->mode, mode);
     copy_str(kb->action, sizeof kb->action, action);
+}
+
+static void keybinds_upsert(CtConfig *cfg, const char *mode, const char *key,
+                            const char *action)
+{
+    keybinds_upsert_arr(&cfg->keybinds, &cfg->nkeybinds, mode, key, action);
 }
 
 void ct_config_defaults(CtConfig *cfg)
@@ -230,6 +267,12 @@ void ct_config_defaults(CtConfig *cfg)
     if (cfg->keybinds)
         memcpy(cfg->keybinds, k_default_keybinds,
                sizeof k_default_keybinds);
+    cfg->ntty_keybinds = CT_ARRAY_LEN(k_default_tty_keybinds);
+    cfg->tty_keybinds =
+        calloc((size_t)cfg->ntty_keybinds, sizeof *cfg->tty_keybinds);
+    if (cfg->tty_keybinds)
+        memcpy(cfg->tty_keybinds, k_default_tty_keybinds,
+               sizeof k_default_tty_keybinds);
 }
 
 void ct_config_free(CtConfig *cfg)
@@ -237,6 +280,9 @@ void ct_config_free(CtConfig *cfg)
     free(cfg->keybinds);
     cfg->keybinds = NULL;
     cfg->nkeybinds = 0;
+    free(cfg->tty_keybinds);
+    cfg->tty_keybinds = NULL;
+    cfg->ntty_keybinds = 0;
 }
 
 static const char *js_str(const cJSON *o, const char *k, const char *def)
@@ -440,6 +486,20 @@ static void apply_json(CtConfig *cfg, const cJSON *root)
             const char *mode = js_str(e, "mode", "normal");
             if (key && action)
                 keybinds_upsert(cfg, mode, key, action);
+        }
+    }
+    sec = cJSON_GetObjectItemCaseSensitive(root, "tty_keybindings");
+    if (cJSON_IsArray(sec)) {
+        const cJSON *e = NULL;
+        cJSON_ArrayForEach(e, sec) {
+            if (!cJSON_IsObject(e))
+                continue;
+            const char *key = js_str(e, "key", NULL);
+            const char *action = js_str(e, "action", NULL);
+            const char *mode = js_str(e, "mode", "normal");
+            if (key && action)
+                keybinds_upsert_arr(&cfg->tty_keybinds, &cfg->ntty_keybinds,
+                                    mode, key, action);
         }
     }
 }

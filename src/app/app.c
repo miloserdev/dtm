@@ -62,7 +62,6 @@ bool app_init(App *a, CtConfig *cfg) {
   ct_layout_init(&a->layout);
   ct_scene_init(&a->scene);
   ct_views_init();
-  ct_keys_init(&a->keys, cfg);
   app_load_themes(a);
   app_set_theme(a, cfg->theme_dark);
 
@@ -73,6 +72,9 @@ bool app_init(App *a, CtConfig *cfg) {
   }
   if (!a->be->init(a->be, cfg, a->err, sizeof a->err))
     return false;
+
+  a->tty_keys = a->be->own_input;
+  ct_keys_init(&a->keys, cfg, a->tty_keys);
 
   if (!app_fonts_load(a, a->err, sizeof a->err))
     return false;
@@ -294,7 +296,7 @@ int ct_app_run(CtConfig *cfg) {
           ct_config_reset_fallback(cfg);
         }
         ct_keys_free(&app.keys);
-        ct_keys_init(&app.keys, cfg);
+        ct_keys_init(&app.keys, cfg, app.tty_keys);
         app_load_themes(&app);
         app_set_theme(&app, cfg->theme_dark);
         if (!app_fonts_load(&app, err, sizeof err)) {

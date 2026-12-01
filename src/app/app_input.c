@@ -94,7 +94,7 @@ void focus_pane(App *a, PaneRt *rt) {
   }
 }
 
-bool tab_bar_click(App *a, int x, int y) {
+bool tab_bar_click(App *a, int x, int y, uint8_t mods, int button) {
   int tabh = app_tab_bar_h(a);
   if (tabh <= 0 || y >= tabh)
     return false;
@@ -104,12 +104,21 @@ bool tab_bar_click(App *a, int x, int y) {
     return true;
   int idx = (int)(((float)x - start + a->tab_scroll) / (tabw + 4.0f));
   if (idx >= 0 && idx < a->layout.ntabs) {
-    ct_layout_tab_select(&a->layout, idx);
-    app_clear_tab_attention(ct_layout_active(&a->layout));
-    a->zoom = false;
-    app_relayout(a);
-    app_update_title(a);
-    a->dirty = true;
+    if (mods & CT_MOD_SUPER) {
+      /* DWM: MOD+click on a tag sends the client there. */
+      app_move_pane_to_tab(a, idx);
+    } else if (button == 2) {
+      /* DWM: middle-click on the title zooms. */
+      CtAction act = {.id = CT_ACT_PANE_ZOOM};
+      app_action(a, &act);
+    } else {
+      ct_layout_tab_select(&a->layout, idx);
+      app_clear_tab_attention(ct_layout_active(&a->layout));
+      a->zoom = false;
+      app_relayout(a);
+      app_update_title(a);
+      a->dirty = true;
+    }
   }
   return true;
 }
@@ -219,8 +228,16 @@ void app_handle_mouse(App *a, const CtInputEvent *ev) {
       return;
     }
 
-    if (tab_bar_click(a, ev->x, ev->y))
+    if (tab_bar_click(a, ev->x, ev->y, ev->mods, ev->button))
       return;
+
+    /* DWM: middle-click on the bar spawns a terminal. */
+    if (ev->button == 2 && a->cfg->show_status_bar &&
+        ev->y >= a->win_h - app_status_bar_h(a)) {
+      CtAction act = {.id = CT_ACT_TAB_NEW};
+      app_action(a, &act);
+      return;
+    }
 
     if (ev->button == 1) {
       CtTab *tab = ct_layout_active(&a->layout);
@@ -246,7 +263,20 @@ void app_handle_mouse(App *a, const CtInputEvent *ev) {
       return;
     focus_pane(a, rt);
 
-    if (ev->button == 1 && (ev->mods & CT_MOD_ALT)) {
+    /* DWM: MOD+Button3 resizes by dragging the pane's divider. */
+    if (ev->button == 3 && (ev->mods & CT_MOD_SUPER) && rt->pane->parent) {
+      a->drag_mode = DRAG_DIVIDER;
+      a->drag_split = rt->pane->parent;
+      a->drag_axis = rt->pane->parent->axis;
+      a->mouse_down = true;
+      app_capture_mouse(a, true);
+      app_update_cursor(a);
+      a->dirty = true;
+      return;
+    }
+
+    /* DWM: MOD+Button1 moves the pane (Alt kept as a fallback). */
+    if (ev->button == 1 && (ev->mods & (CT_MOD_ALT | CT_MOD_SUPER))) {
       a->mouse_view = NULL;
       a->drag_mode = DRAG_PANE;
       a->drag_pane = rt;

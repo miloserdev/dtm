@@ -104,17 +104,23 @@ static bool parse_binding(const char *spec, uint32_t *key, uint8_t *mods,
     return true;
 }
 
-void ct_keys_init(CtKeys *keys, const CtConfig *cfg)
+void ct_keys_init(CtKeys *keys, const CtConfig *cfg, bool tty)
 {
     memset(keys, 0, sizeof *keys);
-    if (!cfg->keybinds || cfg->nkeybinds <= 0)
+    int total = cfg->nkeybinds;
+    if (tty && cfg->tty_keybinds)
+        total += cfg->ntty_keybinds;
+    if (total <= 0)
         return;
-    keys->items = calloc((size_t)cfg->nkeybinds, sizeof *keys->items);
+    keys->items = calloc((size_t)total, sizeof *keys->items);
     if (!keys->items)
         return;
 
-    for (int i = 0; i < cfg->nkeybinds; i++) {
-        const CtKeybind *src = &cfg->keybinds[i];
+    for (int pass = 0; pass < 2; pass++) {
+      const CtKeybind *arr = pass == 0 ? cfg->keybinds : cfg->tty_keybinds;
+      int count = pass == 0 ? cfg->nkeybinds : (tty ? cfg->ntty_keybinds : 0);
+      for (int i = 0; i < count; i++) {
+        const CtKeybind *src = &arr[i];
         uint32_t key;
         uint8_t mods;
         char err[128];
@@ -140,6 +146,7 @@ void ct_keys_init(CtKeys *keys, const CtConfig *cfg)
         snprintf(b->action_text, sizeof b->action_text, "%s", src->action);
         if (payload)
             b->action.payload = b->action_text + (payload - src->action);
+      }
     }
 }
 

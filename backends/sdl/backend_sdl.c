@@ -913,6 +913,7 @@ CtBackend *ct_backend_sdl_new(void)
     be->name = "sdl3";
     be->present_interval = 1.0f / 12.0f;
     be->min_interval = 0.0f;
+    be->own_input = false;
     be->init = sdl_init;
     be->shutdown = sdl_shutdown;
     be->wait = sdl_wait;

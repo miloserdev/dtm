@@ -24,6 +24,7 @@ struct CtBackend {
     float scale;           /* pixel scale of the window */
     float present_interval; /* ambient animation frame interval in seconds */
     float min_interval;     /* minimum spacing between dirty frames */
+    bool own_input;         /* backend consumes input directly (no WM) */
 
     bool (*init)(CtBackend *be, const CtConfig *cfg, char *err, size_t errsz);
     void (*shutdown)(CtBackend *be);

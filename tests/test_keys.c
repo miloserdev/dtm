@@ -19,7 +19,7 @@ int main(void)
     CHECK(cfg.nkeybinds > 40);
 
     CtKeys keys;
-    ct_keys_init(&keys, &cfg);
+    ct_keys_init(&keys, &cfg, false);
     CHECK(keys.len > 40);
 
     CtAction act;
@@ -80,7 +80,7 @@ int main(void)
                      "quit");
     }
     ct_keys_free(&keys);
-    ct_keys_init(&keys, &cfg);
+    ct_keys_init(&keys, &cfg, false);
     CHECK(ct_keys_action(&keys, CT_MODE_NORMAL, 't',
                          CT_MOD_CTRL | CT_MOD_SHIFT, &act));
     CHECK(act.id == CT_ACT_QUIT);

@@ -63,6 +63,7 @@ typedef enum {
     CT_ACT_VIEW_FORWARD,
     CT_ACT_VIEW_RELOAD,
     CT_ACT_TAB_SEND,
+    CT_ACT_BARS_TOGGLE,
 } CtActionId;
 
 typedef struct {

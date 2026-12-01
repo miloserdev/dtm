@@ -44,7 +44,7 @@ void app_selftest_mouse(App *a) {
   ev.type = CT_INPUT_MOUSE_BUTTON;
   ev.button = 1;
   ev.pressed = true;
-  ev.mods = CT_MOD_ALT;
+  ev.mods = CT_MOD_SUPER;
   ev.clicks = 1;
   ev.x = sx;
   ev.y = sy;

@@ -57,6 +57,7 @@ static const ActionName k_actions[] = {
     {"view.forward", CT_ACT_VIEW_FORWARD},
     {"view.reload", CT_ACT_VIEW_RELOAD},
     {"tab.send", CT_ACT_TAB_SEND},
+    {"bars.toggle", CT_ACT_BARS_TOGGLE},
 };
 
 const char *ct_mode_name(CtMode mode)

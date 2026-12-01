@@ -844,6 +844,7 @@ CtBackend *ct_backend_drm_new(void)
   be->name = "drm";
   be->present_interval = 1.0f / 6.0f;
   be->min_interval = 1.0f / 30.0f;
+  be->own_input = true;
   be->init = fb_init;
   be->shutdown = fb_shutdown;
   be->wait = fb_wait;

@@ -73,6 +73,8 @@ typedef struct CtConfig {
 
     CtKeybind *keybinds;
     int nkeybinds;
+    CtKeybind *tty_keybinds; /* extra bindings when cterm owns the console */
+    int ntty_keybinds;
 
     char source_path[512];
     uint64_t source_mtime;
