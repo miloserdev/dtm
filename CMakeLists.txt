@@ -19,6 +19,7 @@ if(CTERM_SANITIZE)
 endif()
 
 find_package(PkgConfig REQUIRED)
+find_package(Threads REQUIRED)
 pkg_check_modules(CJSON REQUIRED IMPORTED_TARGET libcjson)
 pkg_check_modules(XKB REQUIRED IMPORTED_TARGET xkbcommon)
 pkg_check_modules(SDL3 REQUIRED IMPORTED_TARGET sdl3)
@@ -70,6 +71,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cef/include/capi/cef_base_capi
 endif()
 target_include_directories(cterm_core PRIVATE ${ARGS_DISPATCHER_DIR})
 target_link_libraries(cterm_core PUBLIC
+    Threads::Threads
     ${CMAKE_DL_LIBS}
     PkgConfig::CJSON
     PkgConfig::XKB

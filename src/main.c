@@ -26,6 +26,13 @@ int main(int argc, char **argv)
         int rc = ct_cef_subprocess(argc, argv);
         if (rc >= 0)
             return rc;
+        for (int i = 1; i < argc; i++) {
+            if (strncmp(argv[i], "--type=", 7) == 0) {
+                /* CEF subprocess without a loadable library: exit quietly
+                 * instead of falling through to getopt usage spam. */
+                return 1;
+            }
+        }
     }
     enum { OPT_LIST_DISPLAYS = 1000 };
     static const struct option longopts[] = {
