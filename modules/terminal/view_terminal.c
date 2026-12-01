@@ -324,6 +324,26 @@ static void tv_mouse(CtPaneView *view, CtMouseAction action, int button,
     }
 
     if (action == CT_MOUSE_PRESS) {
+        /* st-style middle-click paste. */
+        if (button == 2 && v->pty && v->host->clipboard_get) {
+            size_t cap = 1u << 20;
+            char *buf = malloc(cap);
+            if (buf) {
+                if (v->host->clipboard_get(v->host->user, buf, cap)) {
+                    if (t->bracketed_paste) {
+                        ct_pty_write(v->pty, "\x1b[200~", 6);
+                        ct_pty_write(v->pty, buf, strlen(buf));
+                        ct_pty_write(v->pty, "\x1b[201~", 6);
+                    } else {
+                        ct_pty_write(v->pty, buf, strlen(buf));
+                    }
+                    ct_term_scroll_bottom(t);
+                    tv_redraw(v);
+                }
+                free(buf);
+            }
+            return;
+        }
         bool force_sel = (mods & CT_MOD_SHIFT) != 0;
         if (button == 1 && (t->mouse_mode == 0 || force_sel)) {
             if (clicks >= 3) {
