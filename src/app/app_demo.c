@@ -96,5 +96,7 @@ void app_selftest_cef2(App *a) {
     return;
   spawn_tab_spec(a, "cef:https://example.com");
   spawn_tab_spec(a, "cef:https://youtube.com");
+  app_relayout(a);
+  a->dirty = true;
   CT_LOG("selftest: cef2 spawned (tabs=%d)", a->layout.ntabs);
 }

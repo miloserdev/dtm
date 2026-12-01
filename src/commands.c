@@ -6,6 +6,7 @@
 #pragma GCC diagnostic pop
 
 #include <ctype.h>
+#include <fcntl.h>
 #include <stdarg.h>
 #include <unistd.h>
 
@@ -677,7 +678,10 @@ int ct_commands_execute(CtCommandHost *host, const char *line)
     int saved = -1;
     int p[2] = {-1, -1};
     bool captured = false;
-    if (pipe(p) == 0) {
+    /* O_CLOEXEC: children spawned by a command (CEF subprocesses, viewers)
+     * must not inherit the write end, otherwise the read below blocks until
+     * every one of them exits. */
+    if (pipe2(p, O_CLOEXEC) == 0) {
         saved = dup(STDOUT_FILENO);
         if (saved >= 0) {
             dup2(p[1], STDOUT_FILENO);
@@ -700,6 +704,7 @@ int ct_commands_execute(CtCommandHost *host, const char *line)
     if (captured) {
         dup2(saved, STDOUT_FILENO);
         close(saved);
+        fcntl(p[0], F_SETFL, O_NONBLOCK);
         ssize_t n;
         while (caplen + 1 < sizeof cap &&
                (n = read(p[0], cap + caplen, sizeof cap - 1 - caplen)) > 0)

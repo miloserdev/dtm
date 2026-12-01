@@ -68,6 +68,7 @@ static pthread_mutex_t g_init_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_init_cond = PTHREAD_COND_INITIALIZER;
 static int g_cef_state; /* 0 none, 1 starting, 2 ready, 3 failed */
 static atomic_bool g_cef_quit;
+static pthread_mutex_t g_list_lock = PTHREAD_MUTEX_INITIALIZER;
 
 typedef struct { cef_app_t app; atomic_int rc; } MyApp;
 typedef struct {
@@ -106,6 +107,7 @@ struct CtCefBrowser {
     MyLH *lh;
     MyLOH *loh;
     int w, h;
+    int applied_w, applied_h;
     bool closing;
     bool created;
     bool client_closed;
@@ -167,18 +169,18 @@ RC_FUNCS(loh, MyLOH)
 
 /* ------------------------------------------------------------- dlopen glue */
 
-static char g_cfg_dir[700];
-
 static void absolutize(char *path, size_t cap)
 {
     char tmp[700];
     if (!path[0])
         return;
-    if (path[0] == '/')
+    if (path[0] == '/') {
         snprintf(tmp, sizeof tmp, "%.689s", path);
-    else
-        snprintf(tmp, sizeof tmp, "%.344s/%.344s",
-                 g_cfg_dir[0] ? g_cfg_dir : ".", path);
+    } else {
+        char cwd[300] = ".";
+        getcwd(cwd, sizeof cwd);
+        snprintf(tmp, sizeof tmp, "%.290s/%.390s", cwd, path);
+    }
     char rp[700];
     if (realpath(tmp, rp))
         snprintf(path, cap, "%.689s", rp);
@@ -325,19 +327,6 @@ static void app_on_before_cmdline(struct _cef_app_t *self,
 void ct_cef_set_config(const CtConfig *cfg)
 {
     g_cef_cfg = cfg;
-    g_cfg_dir[0] = '\0';
-    if (cfg && cfg->source_path[0]) {
-        size_t n = strlen(cfg->source_path);
-        if (n >= sizeof g_cfg_dir)
-            n = sizeof g_cfg_dir - 1;
-        memcpy(g_cfg_dir, cfg->source_path, n);
-        g_cfg_dir[n] = '\0';
-        char *slash = strrchr(g_cfg_dir, '/');
-        if (slash)
-            *slash = '\0';
-    }
-    if (!g_cfg_dir[0] && getcwd(g_cfg_dir, sizeof g_cfg_dir) == NULL)
-        g_cfg_dir[0] = '\0';
 }
 
 int ct_cef_subprocess(int argc, char **argv)
@@ -359,10 +348,29 @@ int ct_cef_subprocess(int argc, char **argv)
     if (!hash || !exec)
         return -1;
     hash(CEF_API_VERSION, 0);
-    cef_main_args_t args = {argc, argv};
-    int rc = exec(&args, NULL, NULL);
+    /* the library may access a larger cef_main_args_t than the shipped
+     * headers declare; pass a padded zeroed block */
+    union {
+        cef_main_args_t a;
+        unsigned char pad[512];
+    } args;
+    memset(&args, 0, sizeof args);
+    args.a.argc = argc;
+    args.a.argv = argv;
+    int rc = exec(&args.a, NULL, NULL);
+    /* rc < 0: browser process (no --type flag), continue normal startup.
+     * rc >= 0: subprocess finished. Some fork children (utility types
+     * spawned by the zygote without exec) return through this frame with a
+     * stack guard deliberately re-randomized after the fork
+     * (--change-stack-guard-on-fork), so a normal return would trip
+     * __stack_chk_fail against the stale canary. _exit also skips
+     * atexit/destructors, which is right for subprocesses. */
+    if (rc >= 0)
+        _exit(rc);
     return rc;
 }
+
+static CtCefBrowser *g_browsers;
 
 /* CEF lives entirely on g_cef_thread: cef_initialize runs there (making it
  * CEF's UI thread) and the message loop is pumped there. The application's
@@ -370,30 +378,37 @@ int ct_cef_subprocess(int argc, char **argv)
 static void *cef_thread_main(void *arg)
 {
     (void)arg;
-    cef_main_args_t args = {g_argc, g_argv};
+    union {
+        cef_main_args_t a;
+        unsigned char pad[512];
+    } args;
+    memset(&args, 0, sizeof args);
+    args.a.argc = g_argc;
+    args.a.argv = g_argv;
     MyApp *app = calloc(1, sizeof *app);
     INIT_BASE(app, app, app);
     app->app.on_before_command_line_processing = app_on_before_cmdline;
 
-    cef_settings_t settings;
-    memset(&settings, 0, sizeof settings);
-    settings.size = sizeof settings;
-    settings.no_sandbox = getenv("CTERM_CEF_SANDBOX") ? 0 : 1;
-    settings.windowless_rendering_enabled = 1;
-    settings.external_message_pump = 0;
-    settings.multi_threaded_message_loop = 0;
-    settings.log_severity = LOGSEVERITY_WARNING;
-    settings.background_color = 0xffffffff;
+    /* padded zeroed block: the library may use a larger settings layout */
+    cef_settings_t *settings = calloc(1, 4096);
+    settings->size = sizeof *settings;
+    settings->no_sandbox = getenv("CTERM_CEF_SANDBOX") ? 0 : 1;
+    settings->windowless_rendering_enabled = 1;
+    settings->external_message_pump = 0;
+    settings->multi_threaded_message_loop = 0;
+    settings->log_severity = LOGSEVERITY_WARNING;
+    settings->background_color = 0xffffffff;
     char cache[300];
     snprintf(cache, sizeof cache, "/tmp/cterm-cef-%d", (int)getpid());
-    p_str_conv(cache, strlen(cache), &settings.root_cache_path);
+    p_str_conv(cache, strlen(cache), &settings->root_cache_path);
     p_str_conv(cef_res_path, strlen(cef_res_path),
-               &settings.resources_dir_path);
+               &settings->resources_dir_path);
     char locales[700];
     snprintf(locales, sizeof locales, "%.680s/locales", cef_res_path);
-    p_str_conv(locales, strlen(locales), &settings.locales_dir_path);
+    p_str_conv(locales, strlen(locales), &settings->locales_dir_path);
 
-    int rc = p_initialize(&args, &settings, &app->app, NULL);
+    int rc = p_initialize(&args.a, settings, &app->app, NULL);
+    free(settings);
     if (rc < 0) {
         CT_WARN("cef: initialize failed (rc %d); see debug.log", rc);
         pthread_mutex_lock(&g_init_lock);
@@ -412,6 +427,29 @@ static void *cef_thread_main(void *arg)
 
     while (!atomic_load(&g_cef_quit)) {
         p_do_work();
+        /* apply pending resizes on the UI thread */
+        pthread_mutex_lock(&g_list_lock);
+        for (CtCefBrowser *b = g_browsers; b; b = b->next) {
+            pthread_mutex_lock(&b->lock);
+            cef_browser_t *browser = NULL;
+            bool need = false;
+            if (b->created && !b->closing &&
+                (b->w != b->applied_w || b->h != b->applied_h)) {
+                browser = b->browser;
+                b->applied_w = b->w;
+                b->applied_h = b->h;
+                need = true;
+            }
+            pthread_mutex_unlock(&b->lock);
+            if (need && browser) {
+                cef_browser_host_t *host = browser->get_host(browser);
+                if (host) {
+                    host->was_resized(host);
+                    host->invalidate(host, PET_VIEW);
+                }
+            }
+        }
+        pthread_mutex_unlock(&g_list_lock);
         usleep(4000);
     }
     p_shutdown();
@@ -487,6 +525,7 @@ static CtCefBrowser *g_browsers;
 
 void ct_cef_pump(void)
 {
+    pthread_mutex_lock(&g_list_lock);
     for (CtCefBrowser *b = g_browsers; b; b = b->next) {
         uint8_t *frame = NULL;
         int fw = 0, fh = 0;
@@ -536,6 +575,7 @@ void ct_cef_pump(void)
         }
         free(frame);
     }
+    pthread_mutex_unlock(&g_list_lock);
 }
 
 /* --------------------------------------------------------------- handlers */
@@ -689,6 +729,8 @@ static void lh_on_after_created(struct _cef_life_span_handler_t *self,
     }
     b->browser = browser;
     b->created = true;
+    b->applied_w = b->w;
+    b->applied_h = b->h;
     char url[600] = {0};
     if (b->pending_url[0]) {
         snprintf(url, sizeof url, "%.590s", b->pending_url);
@@ -853,17 +895,28 @@ CtCefBrowser *ct_cef_spawn(const char *url, const CtBrowserCallbacks *cb,
 
     b->loh->loh.on_load_error = loh_on_load_error;
 
-    cef_window_info_t winfo;
-    memset(&winfo, 0, sizeof winfo);
-    winfo.size = sizeof winfo;
-    winfo.windowless_rendering_enabled = 1;
-    winfo.bounds.width = b->w;
-    winfo.bounds.height = b->h;
-
-    cef_browser_settings_t bset;
-    memset(&bset, 0, sizeof bset);
-    bset.size = sizeof bset;
-    bset.background_color = 0xffffffff;
+    cef_window_info_t *winfo = calloc(1, 4096);
+    cef_browser_settings_t *bset = calloc(1, 4096);
+    if (!winfo || !bset) {
+        free(winfo);
+        free(bset);
+        snprintf(err, errsz, "out of memory");
+        client_release(&b->client->client.base);
+        b->client = NULL;
+        rh_release(&b->rh->rh.base);
+        dh_release(&b->dh->dh.base);
+        lh_release(&b->lh->lh.base);
+        loh_release(&b->loh->loh.base);
+        pthread_mutex_destroy(&b->lock);
+        free(b);
+        return NULL;
+    }
+    winfo->size = sizeof *winfo;
+    winfo->windowless_rendering_enabled = 1;
+    winfo->bounds.width = b->w;
+    winfo->bounds.height = b->h;
+    bset->size = sizeof *bset;
+    bset->background_color = 0xffffffff;
 
     cef_string_t url_s;
     str_to_cef(url && *url ? url : "about:blank", &url_s);
@@ -874,8 +927,10 @@ CtCefBrowser *ct_cef_spawn(const char *url, const CtBrowserCallbacks *cb,
      * browser closes. Creation is asynchronous: the browser object arrives
      * in on_after_created on CEF's UI thread, so a hung CEF never blocks
      * the application's main loop. */
-    int created = p_create(&winfo, &b->client->client, &url_s, &bset, NULL,
+    int created = p_create(winfo, &b->client->client, &url_s, bset, NULL,
                            NULL);
+    free(winfo);
+    free(bset);
     if (!created) {
         snprintf(err, errsz, "cef_browser_host_create_browser failed");
         client_release(&b->client->client.base);
@@ -888,8 +943,10 @@ CtCefBrowser *ct_cef_spawn(const char *url, const CtBrowserCallbacks *cb,
         free(b);
         return NULL;
     }
+    pthread_mutex_lock(&g_list_lock);
     b->next = g_browsers;
     g_browsers = b;
+    pthread_mutex_unlock(&g_list_lock);
     if (b->cb.on_title)
         b->cb.on_title(b->user, url && *url ? url : "about:blank");
     return b;
@@ -899,12 +956,14 @@ void ct_cef_destroy(CtCefBrowser *b)
 {
     if (!b)
         return;
+    pthread_mutex_lock(&g_list_lock);
     for (CtCefBrowser **p = &g_browsers; *p; p = &(*p)->next) {
         if (*p == b) {
             *p = b->next;
             break;
         }
     }
+    pthread_mutex_unlock(&g_list_lock);
     pthread_mutex_lock(&b->lock);
     b->closing = true;
     cef_browser_t *browser = b->browser;
@@ -945,15 +1004,8 @@ void ct_cef_resize(CtCefBrowser *b, int w, int h)
     pthread_mutex_lock(&b->lock);
     b->w = w;
     b->h = h;
-    cef_browser_t *browser = (b->created && !b->closing) ? b->browser : NULL;
     pthread_mutex_unlock(&b->lock);
-    if (browser) {
-        cef_browser_host_t *host = browser->get_host(browser);
-        if (host) {
-            host->was_resized(host);
-            host->invalidate(host, PET_VIEW);
-        }
-    }
+    /* WasResized must run on the CEF UI thread; the pump loop applies it */
 }
 
 void ct_cef_navigate(CtCefBrowser *b, const char *url)
@@ -1139,19 +1191,6 @@ void ct_cef_wheel(CtCefBrowser *b, int x, int y, float delta_x, float delta_y)
 void ct_cef_set_config(const CtConfig *cfg)
 {
     g_cef_cfg = cfg;
-    g_cfg_dir[0] = '\0';
-    if (cfg && cfg->source_path[0]) {
-        size_t n = strlen(cfg->source_path);
-        if (n >= sizeof g_cfg_dir)
-            n = sizeof g_cfg_dir - 1;
-        memcpy(g_cfg_dir, cfg->source_path, n);
-        g_cfg_dir[n] = '\0';
-        char *slash = strrchr(g_cfg_dir, '/');
-        if (slash)
-            *slash = '\0';
-    }
-    if (!g_cfg_dir[0] && getcwd(g_cfg_dir, sizeof g_cfg_dir) == NULL)
-        g_cfg_dir[0] = '\0';
 }
 
 int ct_cef_subprocess(int argc, char **argv)
