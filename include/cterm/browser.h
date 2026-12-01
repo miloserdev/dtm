@@ -20,7 +20,7 @@ void ct_browser_destroy(CtBrowser *b);
 
 int ct_browser_fd(const CtBrowser *b);
 void ct_browser_pump(CtBrowser *b);
-bool ct_browser_dead(const CtBrowser *b);
+bool ct_browser_dead(CtBrowser *b);
 bool ct_browser_ready(const CtBrowser *b);
 
 void ct_browser_resize(CtBrowser *b, int w, int h);

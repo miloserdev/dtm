@@ -175,14 +175,13 @@ static void bv_pump(CtPaneView *view)
 {
     BrowserView *v = view->impl;
     ct_browser_pump(v->b);
-    if (ct_browser_dead(v->b))
-        v->dead = true;
 }
 
+/* Keep the pane open so startup/connection errors stay visible. */
 static bool bv_dead(CtPaneView *view)
 {
-    BrowserView *v = view->impl;
-    return v->dead || ct_browser_dead(v->b);
+    (void)view;
+    return false;
 }
 
 static const CtViewVtbl k_browser_vtbl = {

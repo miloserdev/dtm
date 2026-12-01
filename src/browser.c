@@ -12,6 +12,7 @@
 #include <netinet/in.h>
 #include <setjmp.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -48,6 +49,7 @@ struct CtBrowser {
 
     char profile_dir[512];
     char port_file[600];
+    char browser_bin[256];
     char ws_path[256];
     int port;
 
@@ -69,6 +71,11 @@ struct CtBrowser {
     char start_url[512];
     char title[256];
     bool dead;
+    int err_fd;
+    int err_lines;
+    char errmsg[320];
+    int attempts;
+    int exit_code;
 };
 
 /* ---------------------------------------------------------------- helpers */
@@ -648,6 +655,77 @@ static void send_handshake(CtBrowser *b)
     ws_send_raw(b, req, (size_t)n);
 }
 
+static bool spawn_child(CtBrowser *b, bool no_sandbox)
+{
+    int pipefd[2];
+    if (pipe2(pipefd, O_CLOEXEC | O_NONBLOCK) < 0)
+        return false;
+
+    b->pid = fork();
+    if (b->pid < 0) {
+        close(pipefd[0]);
+        close(pipefd[1]);
+        return false;
+    }
+    if (b->pid == 0) {
+        int nullfd = open("/dev/null", O_RDWR);
+        if (nullfd >= 0) {
+            dup2(nullfd, 0);
+            dup2(nullfd, 1);
+            if (nullfd > 2)
+                close(nullfd);
+        }
+        dup2(pipefd[1], 2);
+        if (pipefd[1] > 2)
+            close(pipefd[1]);
+        close(pipefd[0]);
+        setsid();
+        signal(SIGPIPE, SIG_DFL);
+
+        const char *argv[42];
+        int argc = 0;
+        argv[argc++] = b->browser_bin;
+        argv[argc++] = "--headless=new";
+        argv[argc++] = "--remote-debugging-port=0";
+        argv[argc++] = "--remote-allow-origins=*";
+        argv[argc++] = "--no-first-run";
+        argv[argc++] = "--disable-gpu";
+        argv[argc++] = "--disable-dev-shm-usage";
+        if (no_sandbox)
+            argv[argc++] = "--no-sandbox";
+        char udd[700];
+        snprintf(udd, sizeof udd, "--user-data-dir=%s", b->profile_dir);
+        argv[argc++] = udd;
+
+        const char *extra = getenv("CTERM_BROWSER_ARGS");
+        if (extra && *extra) {
+            char *copy = strdup(extra);
+            char *save = NULL;
+            for (char *tok = strtok_r(copy, " ", &save);
+                 tok && argc < (int)(sizeof argv / sizeof argv[0]) - 2;
+                 tok = strtok_r(NULL, " ", &save))
+                argv[argc++] = tok;
+            /* copy is intentionally not freed: argv entries point into it */
+        }
+        argv[argc++] = "about:blank";
+        argv[argc] = NULL;
+        execvp(b->browser_bin, (char *const *)argv);
+        fprintf(stderr, "cannot exec %s: %s\n", b->browser_bin,
+                strerror(errno));
+        _exit(127);
+    }
+
+    close(pipefd[1]);
+    if (b->err_fd >= 0)
+        close(b->err_fd);
+    b->err_fd = pipefd[0];
+    b->dead = false;
+    b->state = ST_PORT;
+    b->start_ms = ct_now_ms();
+    b->err_lines = 0;
+    return true;
+}
+
 CtBrowser *ct_browser_spawn(const char *url, const CtBrowserCallbacks *cb,
                             void *user, char *err, size_t errsz)
 {
@@ -659,6 +737,7 @@ CtBrowser *ct_browser_spawn(const char *url, const CtBrowserCallbacks *cb,
     b->cb = *cb;
     b->user = user;
     b->tcp_fd = -1;
+    b->err_fd = -1;
     b->state = ST_PORT;
     b->start_ms = ct_now_ms();
     b->vw = 800;
@@ -688,52 +767,12 @@ CtBrowser *ct_browser_spawn(const char *url, const CtBrowserCallbacks *cb,
     const char *bin = getenv("CTERM_BROWSER");
     if (!bin || !*bin)
         bin = "chromium";
+    snprintf(b->browser_bin, sizeof b->browser_bin, "%s", bin);
 
-    b->pid = fork();
-    if (b->pid < 0) {
+    if (!spawn_child(b, false)) {
         snprintf(err, errsz, "fork failed: %s", strerror(errno));
         ct_browser_destroy(b);
         return NULL;
-    }
-    if (b->pid == 0) {
-        int nullfd = open("/dev/null", O_RDWR);
-        if (nullfd >= 0) {
-            dup2(nullfd, 0);
-            dup2(nullfd, 1);
-            dup2(nullfd, 2);
-            if (nullfd > 2)
-                close(nullfd);
-        }
-        setsid();
-        signal(SIGPIPE, SIG_DFL);
-
-        const char *argv[40];
-        int argc = 0;
-        argv[argc++] = bin;
-        argv[argc++] = "--headless=new";
-        argv[argc++] = "--remote-debugging-port=0";
-        argv[argc++] = "--remote-allow-origins=*";
-        argv[argc++] = "--no-first-run";
-        argv[argc++] = "--disable-gpu";
-        argv[argc++] = "--disable-dev-shm-usage";
-        char udd[700];
-        snprintf(udd, sizeof udd, "--user-data-dir=%s", b->profile_dir);
-        argv[argc++] = udd;
-
-        const char *extra = getenv("CTERM_BROWSER_ARGS");
-        if (extra && *extra) {
-            char *copy = strdup(extra);
-            char *save = NULL;
-            for (char *tok = strtok_r(copy, " ", &save);
-                 tok && argc < (int)(sizeof argv / sizeof argv[0]) - 2;
-                 tok = strtok_r(NULL, " ", &save))
-                argv[argc++] = tok;
-            /* copy is intentionally not freed: argv entries point into it */
-        }
-        argv[argc++] = "about:blank";
-        argv[argc] = NULL;
-        execvp(bin, (char *const *)argv);
-        _exit(127);
     }
 
     if (b->cb.on_title)
@@ -752,6 +791,8 @@ void ct_browser_destroy(CtBrowser *b)
     }
     if (b->tcp_fd >= 0)
         close(b->tcp_fd);
+    if (b->err_fd >= 0)
+        close(b->err_fd);
     if (b->timer_fd >= 0)
         close(b->timer_fd);
     free(b->rbuf);
@@ -768,7 +809,7 @@ int ct_browser_fd(const CtBrowser *b)
     return b->timer_fd;
 }
 
-bool ct_browser_dead(const CtBrowser *b)
+bool ct_browser_dead(CtBrowser *b)
 {
     if (!b)
         return true;
@@ -777,10 +818,15 @@ bool ct_browser_dead(const CtBrowser *b)
     if (b->pid > 0) {
         int st;
         pid_t r = waitpid(b->pid, &st, WNOHANG);
-        if (r == b->pid)
-            ((CtBrowser *)b)->dead = true;
-        else if (r < 0 && errno == ECHILD && kill(b->pid, 0) < 0)
-            ((CtBrowser *)b)->dead = true;
+        if (r == b->pid) {
+            b->dead = true;
+            b->pid = 0;
+            b->exit_code = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+        } else if (r < 0 && errno == ECHILD && kill(b->pid, 0) < 0) {
+            b->dead = true;
+            b->pid = 0;
+            b->exit_code = -1;
+        }
     }
     return b->dead;
 }
@@ -788,6 +834,45 @@ bool ct_browser_dead(const CtBrowser *b)
 bool ct_browser_ready(const CtBrowser *b)
 {
     return b && b->state == ST_RUN && !b->dead;
+}
+
+static void set_status(CtBrowser *b, const char *fmt, ...)
+{
+    char msg[320];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(msg, sizeof msg, fmt, ap);
+    va_end(ap);
+    if (strcmp(msg, b->errmsg) == 0)
+        return;
+    snprintf(b->errmsg, sizeof b->errmsg, "%s", msg);
+    if (b->cb.on_status)
+        b->cb.on_status(b->user, b->errmsg);
+}
+
+static void drain_err(CtBrowser *b)
+{
+    if (b->err_fd < 0)
+        return;
+    char buf[2048];
+    ssize_t r = read(b->err_fd, buf, sizeof buf - 1);
+    if (r <= 0)
+        return;
+    buf[r] = '\0';
+    char *save = NULL;
+    for (char *line = strtok_r(buf, "\n", &save); line;
+         line = strtok_r(NULL, "\n", &save)) {
+        while (*line == '\r' || *line == ' ')
+            line++;
+        if (!*line)
+            continue;
+        if (b->err_lines < 12)
+            CT_WARN("browser: %s", line);
+        b->err_lines++;
+        snprintf(b->errmsg, sizeof b->errmsg, "chromium: %s", line);
+    }
+    if (b->cb.on_status && b->errmsg[0])
+        b->cb.on_status(b->user, b->errmsg);
 }
 
 static void flush_send(CtBrowser *b)
@@ -904,9 +989,21 @@ void ct_browser_pump(CtBrowser *b)
         while (read(b->timer_fd, &ticks, sizeof ticks) > 0)
             ;
     }
+    drain_err(b);
     uint64_t now = ct_now_ms();
+    if (ct_browser_dead(b)) {
+        if (b->attempts == 0 && b->state <= ST_TCP) {
+            CT_WARN("browser: first launch failed, retrying with --no-sandbox");
+            spawn_child(b, true);
+            b->attempts = 1;
+            return;
+        }
+        set_status(b, "chromium exited (code %d)", b->exit_code);
+        return;
+    }
     if (b->state != ST_RUN && now - b->start_ms > START_TIMEOUT_MS) {
         CT_WARN("browser: start timeout in state %d", b->state);
+        set_status(b, "chromium start timeout (no DevTools)");
         b->dead = true;
         return;
     }
@@ -939,6 +1036,7 @@ void ct_browser_pump(CtBrowser *b)
             if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
                 break;
             CT_WARN("browser: socket closed (r=%zd errno=%d)", r, errno);
+            set_status(b, "chromium connection closed");
             b->dead = true;
             return;
         }
