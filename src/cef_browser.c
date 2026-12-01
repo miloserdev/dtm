@@ -61,6 +61,13 @@ static bool cef_ok;
 static char cef_lib_path[700];
 static char cef_res_path[700];
 static const CtConfig *g_cef_cfg;
+static int g_argc;
+static char **g_argv;
+static pthread_t g_cef_thread;
+static pthread_mutex_t g_init_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_init_cond = PTHREAD_COND_INITIALIZER;
+static int g_cef_state; /* 0 none, 1 starting, 2 ready, 3 failed */
+static atomic_bool g_cef_quit;
 
 typedef struct { cef_app_t app; atomic_int rc; } MyApp;
 typedef struct {
@@ -293,7 +300,7 @@ static void app_on_before_cmdline(struct _cef_app_t *self,
     (void)self;
     (void)process_type;
     static const char *const switches[] = {
-        "in-process-gpu",
+        "disable-gpu", "disable-gpu-compositing",
     };
     for (size_t i = 0; i < sizeof switches / sizeof switches[0]; i++) {
         cef_string_t sw;
@@ -335,6 +342,8 @@ void ct_cef_set_config(const CtConfig *cfg)
 
 int ct_cef_subprocess(int argc, char **argv)
 {
+    g_argc = argc;
+    g_argv = argv;
     char err[256];
     if (!cef_resolve_paths(err, sizeof err))
         return -1;
@@ -349,14 +358,13 @@ int ct_cef_subprocess(int argc, char **argv)
     return rc;
 }
 
-bool ct_cef_init(char *err, size_t errsz)
+/* CEF lives entirely on g_cef_thread: cef_initialize runs there (making it
+ * CEF's UI thread) and the message loop is pumped there. The application's
+ * main thread never blocks on CEF, so a hung browser cannot hang cterm. */
+static void *cef_thread_main(void *arg)
 {
-    if (cef_ok)
-        return true;
-    if (!cef_lib && !cef_resolve_paths(err, errsz))
-        return false;
-
-    cef_main_args_t args = {0, NULL};
+    (void)arg;
+    cef_main_args_t args = {g_argc, g_argv};
     MyApp *app = calloc(1, sizeof *app);
     INIT_BASE(app, app, app);
     app->app.on_before_command_line_processing = app_on_before_cmdline;
@@ -370,6 +378,9 @@ bool ct_cef_init(char *err, size_t errsz)
     settings.multi_threaded_message_loop = 0;
     settings.log_severity = LOGSEVERITY_WARNING;
     settings.background_color = 0xffffffff;
+    char cache[300];
+    snprintf(cache, sizeof cache, "/tmp/cterm-cef-%d", (int)getpid());
+    p_str_conv(cache, strlen(cache), &settings.root_cache_path);
     p_str_conv(cef_res_path, strlen(cef_res_path),
                &settings.resources_dir_path);
     char locales[700];
@@ -378,29 +389,98 @@ bool ct_cef_init(char *err, size_t errsz)
 
     int rc = p_initialize(&args, &settings, &app->app, NULL);
     if (rc < 0) {
-        snprintf(err, errsz, "cef_initialize failed (rc %d); see debug.log", rc);
-        return false;
+        CT_WARN("cef: initialize failed (rc %d); see debug.log", rc);
+        pthread_mutex_lock(&g_init_lock);
+        g_cef_state = 3;
+        pthread_cond_broadcast(&g_init_cond);
+        pthread_mutex_unlock(&g_init_lock);
+        return NULL;
     }
     cef_ok = true;
     CT_LOG("cef: initialized (lib=%s resources=%s)", cef_lib_path,
            cef_res_path);
+    pthread_mutex_lock(&g_init_lock);
+    g_cef_state = 2;
+    pthread_cond_broadcast(&g_init_cond);
+    pthread_mutex_unlock(&g_init_lock);
+
+    while (!atomic_load(&g_cef_quit)) {
+        p_do_work();
+        usleep(4000);
+    }
+    p_shutdown();
+    cef_ok = false;
+    return NULL;
+}
+
+bool ct_cef_init(char *err, size_t errsz)
+{
+    if (cef_ok)
+        return true;
+    pthread_mutex_lock(&g_init_lock);
+    if (g_cef_state == 2) {
+        pthread_mutex_unlock(&g_init_lock);
+        return true;
+    }
+    if (g_cef_state == 1) {
+        pthread_mutex_unlock(&g_init_lock);
+        return true; /* thread starting; spawn waits on the cond */
+    }
+    if (!cef_lib) {
+        pthread_mutex_unlock(&g_init_lock);
+        if (!cef_resolve_paths(err, errsz))
+            return false;
+        pthread_mutex_lock(&g_init_lock);
+    }
+    if (g_cef_state == 0) {
+        g_cef_state = 1;
+        atomic_store(&g_cef_quit, false);
+        if (pthread_create(&g_cef_thread, NULL, cef_thread_main, NULL) != 0) {
+            g_cef_state = 3;
+            pthread_mutex_unlock(&g_init_lock);
+            snprintf(err, errsz, "cannot start CEF thread");
+            return false;
+        }
+    }
+    pthread_mutex_unlock(&g_init_lock);
     return true;
+}
+
+static bool wait_cef_ready(void)
+{
+    pthread_mutex_lock(&g_init_lock);
+    uint64_t deadline = ct_now_ms() + 15000;
+    while (g_cef_state == 1 && ct_now_ms() < deadline) {
+        struct timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        ts.tv_nsec += 50 * 1000000L;
+        if (ts.tv_nsec >= 1000000000L) {
+            ts.tv_nsec -= 1000000000L;
+            ts.tv_sec += 1;
+        }
+        pthread_cond_timedwait(&g_init_cond, &g_init_lock, &ts);
+    }
+    int state = g_cef_state;
+    pthread_mutex_unlock(&g_init_lock);
+    return state == 2;
 }
 
 void ct_cef_shutdown(void)
 {
     if (!cef_ok)
         return;
-    p_shutdown();
-    cef_ok = false;
+    atomic_store(&g_cef_quit, true);
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    ts.tv_sec += 3;
+    if (pthread_timedjoin_np(g_cef_thread, NULL, &ts) != 0)
+        pthread_detach(g_cef_thread);
 }
 
 static CtCefBrowser *g_browsers;
 
 void ct_cef_pump(void)
 {
-    if (cef_ok)
-        p_do_work();
     for (CtCefBrowser *b = g_browsers; b; b = b->next) {
         uint8_t *frame = NULL;
         int fw = 0, fh = 0;
@@ -614,6 +694,7 @@ static void lh_on_after_created(struct _cef_life_span_handler_t *self,
     if (host) {
         host->was_hidden(host, 0);
         host->was_resized(host);
+        host->invalidate(host, PET_VIEW);
     }
     if (url[0])
         ct_cef_navigate(b, url);
@@ -702,6 +783,10 @@ CtCefBrowser *ct_cef_spawn(const char *url, const CtBrowserCallbacks *cb,
 {
     if (!cef_ok && !ct_cef_init(err, errsz))
         return NULL;
+    if (!wait_cef_ready()) {
+        snprintf(err, errsz, "CEF failed to initialize (see log)");
+        return NULL;
+    }
 
     CtCefBrowser *b = calloc(1, sizeof *b);
     if (!b) {
@@ -827,9 +912,15 @@ void ct_cef_destroy(CtCefBrowser *b)
         browser->base.release(&browser->base);
     }
     /* Wait for the CEF thread to finish on_before_close so no callback can
-     * touch b afterwards. */
+     * touch b afterwards. If the CEF UI thread is wedged, leak the browser
+     * instead of risking a use-after-free: a hung browser must never crash
+     * or hang the application. */
     for (int i = 0; i < 2000 && !b->client_closed; i++)
         usleep(1000);
+    if (!b->client_closed) {
+        b->closing = true;
+        return;
+    }
     rh_release(&b->rh->rh.base);
     dh_release(&b->dh->dh.base);
     lh_release(&b->lh->lh.base);
@@ -850,8 +941,10 @@ void ct_cef_resize(CtCefBrowser *b, int w, int h)
     pthread_mutex_unlock(&b->lock);
     if (browser) {
         cef_browser_host_t *host = browser->get_host(browser);
-        if (host)
+        if (host) {
             host->was_resized(host);
+            host->invalidate(host, PET_VIEW);
+        }
     }
 }
 
