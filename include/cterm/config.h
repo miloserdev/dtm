@@ -23,6 +23,9 @@ typedef struct CtConfig {
     int scrollback;
 
     char display_device[64];    /* auto or /dev/dri/cardN */
+    char cef_root[512];         /* CEF distro root; empty: ./cef */
+    char cef_library[512];      /* full path to libcef.so; empty: derive */
+    char cef_resources[512];    /* resources dir; empty: derive */
     char display_connector[64]; /* auto or DP-1/eDP-1/... */
     char display_mode[64];      /* preferred, max, or WxH[@R] */
     float display_scale;        /* UI/font scale for fb/dri output */

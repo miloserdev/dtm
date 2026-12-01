@@ -2,3 +2,4 @@ build/
 build-asan/
 .cache/
 examples/
+/cef/

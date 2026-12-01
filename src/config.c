@@ -195,6 +195,7 @@ void ct_config_defaults(CtConfig *cfg)
     copy_str(cfg->term, sizeof cfg->term, "xterm-256color");
     cfg->scrollback = 10000;
     copy_str(cfg->display_device, sizeof cfg->display_device, "auto");
+    copy_str(cfg->cef_root, sizeof cfg->cef_root, "");
     copy_str(cfg->display_connector, sizeof cfg->display_connector, "auto");
     copy_str(cfg->display_mode, sizeof cfg->display_mode, "preferred");
     cfg->display_scale = 1.0f;
@@ -359,6 +360,16 @@ static void apply_json(CtConfig *cfg, const cJSON *root)
     if ((s = js_str(root, "term", NULL)))
         copy_str(cfg->term, sizeof cfg->term, s);
     cfg->scrollback = (int)js_num(root, "scrollback", cfg->scrollback);
+
+    sec = cJSON_GetObjectItemCaseSensitive(root, "cef");
+    if (cJSON_IsObject(sec)) {
+        if ((s = js_str(sec, "root", NULL)))
+            copy_str(cfg->cef_root, sizeof cfg->cef_root, s);
+        if ((s = js_str(sec, "library", NULL)))
+            copy_str(cfg->cef_library, sizeof cfg->cef_library, s);
+        if ((s = js_str(sec, "resources", NULL)))
+            copy_str(cfg->cef_resources, sizeof cfg->cef_resources, s);
+    }
 
     sec = cJSON_GetObjectItemCaseSensitive(root, "display");
     if (cJSON_IsObject(sec)) {

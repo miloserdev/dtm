@@ -1,8 +1,6 @@
 #include "app_internal.h"
 
-#ifdef CTERM_HAVE_CEF
 #include "cterm/cef_browser.h"
-#endif
 
 static volatile sig_atomic_t g_quit;
 
@@ -77,6 +75,7 @@ bool app_init(App *a, CtConfig *cfg) {
   if (!a->be->init(a->be, cfg, a->err, sizeof a->err))
     return false;
 
+  ct_cef_set_config(cfg);
   a->tty_keys = a->be->own_input || getenv("CTERM_TTY_KEYS") != NULL;
   ct_keys_init(&a->keys, cfg, a->tty_keys);
 

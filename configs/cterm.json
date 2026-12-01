@@ -3,6 +3,10 @@
   "shell": "",
   "term": "xterm-256color",
   "scrollback": 10000,
+  "cef": {
+    "library": "cef/libcef.so",
+    "resources": "cef"
+  },
   "display": {
     "device": "auto",
     "connector": "auto",

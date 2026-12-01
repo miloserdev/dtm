@@ -55,8 +55,9 @@ static fn_utf8_to_utf16 p_str_conv;
 static fn_utf16_to_utf8 p_utf16_to_utf8;
 static fn_create_browser_sync p_create_sync;
 static bool cef_ok;
-static char cef_lib_path[512];
-static char cef_res_path[512];
+static char cef_lib_path[600];
+static char cef_res_path[600];
+static const CtConfig *g_cef_cfg;
 
 typedef struct { cef_app_t app; atomic_int rc; } MyApp;
 typedef struct {
@@ -147,6 +148,12 @@ static bool cef_resolve_paths(char *err, size_t errsz)
     const char *root = getenv("CTERM_CEF_ROOT");
     const char *lib = getenv("CTERM_CEF_LIBRARY");
     const char *res = getenv("CTERM_CEF_RESOURCES");
+    if ((!root || !*root) && g_cef_cfg && g_cef_cfg->cef_root[0])
+        root = g_cef_cfg->cef_root;
+    if ((!lib || !*lib) && g_cef_cfg && g_cef_cfg->cef_library[0])
+        lib = g_cef_cfg->cef_library;
+    if ((!res || !*res) && g_cef_cfg && g_cef_cfg->cef_resources[0])
+        res = g_cef_cfg->cef_resources;
     if (lib && *lib)
         snprintf(cef_lib_path, sizeof cef_lib_path, "%s", lib);
     else if (root && *root)
@@ -159,7 +166,7 @@ static bool cef_resolve_paths(char *err, size_t errsz)
     else if (root && *root)
         snprintf(cef_res_path, sizeof cef_res_path, "%s/Resources", root);
     else
-        snprintf(cef_res_path, sizeof cef_res_path, "./cef/Resources");
+        snprintf(cef_res_path, sizeof cef_res_path, "./cef");
 
     cef_lib = dlopen(cef_lib_path, RTLD_NOW | RTLD_GLOBAL);
     if (!cef_lib) {
@@ -222,6 +229,11 @@ static void app_on_before_cmdline(struct _cef_app_t *self,
     }
 }
 
+void ct_cef_set_config(const CtConfig *cfg)
+{
+    g_cef_cfg = cfg;
+}
+
 int ct_cef_subprocess(int argc, char **argv)
 {
     char err[256];
@@ -262,7 +274,7 @@ bool ct_cef_init(char *err, size_t errsz)
     settings.background_color = 0xffffffff;
     p_str_conv(cef_res_path, strlen(cef_res_path),
                &settings.resources_dir_path);
-    char locales[600];
+    char locales[640];
     snprintf(locales, sizeof locales, "%s/locales", cef_res_path);
     p_str_conv(locales, strlen(locales), &settings.locales_dir_path);
 
@@ -783,6 +795,11 @@ void ct_cef_wheel(CtCefBrowser *b, int x, int y, float delta_x, float delta_y)
 
 #else /* !CTERM_HAVE_CEF */
 
+void ct_cef_set_config(const CtConfig *cfg)
+{
+    g_cef_cfg = cfg;
+}
+
 int ct_cef_subprocess(int argc, char **argv)
 {
     (void)argc;
@@ -798,6 +815,7 @@ bool ct_cef_init(char *err, size_t errsz)
 
 void ct_cef_shutdown(void) {}
 void ct_cef_pump(void) {}
+void ct_cef_set_config(const CtConfig *cfg) { (void)cfg; }
 CtCefBrowser *ct_cef_spawn(const char *url, const CtBrowserCallbacks *cb,
                            void *user, char *err, size_t errsz)
 {

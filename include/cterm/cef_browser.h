@@ -2,6 +2,7 @@
 #define CTERM_CEF_BROWSER_H
 
 #include "cterm/browser.h"
+#include "cterm/config.h"
 #include "cterm/common.h"
 
 typedef struct CtCefBrowser CtCefBrowser;
@@ -9,6 +10,7 @@ typedef struct CtCefBrowser CtCefBrowser;
 /* Process-wide. ct_cef_subprocess() must run first in main(); it returns
  * the subprocess exit code or -1 when this is the main process. */
 int ct_cef_subprocess(int argc, char **argv);
+void ct_cef_set_config(const CtConfig *cfg);
 bool ct_cef_init(char *err, size_t errsz);
 void ct_cef_shutdown(void);
 void ct_cef_pump(void);
