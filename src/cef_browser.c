@@ -28,6 +28,8 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <pthread.h>
+#include <signal.h>
+#include <sys/prctl.h>
 #include <stdatomic.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -370,6 +372,15 @@ int ct_cef_subprocess(int argc, char **argv)
 {
     g_argc = argc;
     g_argv = argv;
+    /* CEF child process (--type=...): never outlive the browser process,
+     * even if Chromium's own IPC teardown fails. The browser itself has no
+     * --type and exits normally. */
+    for (int i = 1; i < argc; i++) {
+        if (strncmp(argv[i], "--type=", 7) == 0) {
+            prctl(PR_SET_PDEATHSIG, SIGKILL);
+            break;
+        }
+    }
     /* Minimal child path: the switches are inherited from the parent's
      * command line, so no app handler is needed here. Only dlopen, the API
      * hash lock-in and execute_process run in subprocesses. */
