@@ -83,14 +83,6 @@ bool app_init(App *a, CtConfig *cfg) {
   if (!app_fonts_load(a, a->err, sizeof a->err))
     return false;
 
-#ifdef CTERM_HAVE_CEF
-  {
-    char cef_err[256] = {0};
-    if (!ct_cef_init(cef_err, sizeof cef_err))
-      CT_WARN("cef: %s", cef_err);
-  }
-#endif
-
   if (!a->be->take_resize(a->be, &a->win_w, &a->win_h)) {
     a->win_w = cfg->width;
     a->win_h = cfg->height;
