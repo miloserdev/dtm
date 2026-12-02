@@ -1,6 +1,9 @@
 #include "cterm/backend.h"
 
 #include <SDL3/SDL.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 #ifdef CTERM_HAVE_KDE_BLUR
@@ -54,6 +57,12 @@ typedef struct {
     uint64_t shot_start;
     uint64_t shot_delay;
     bool shot_done;
+    FILE *rec;
+    uint8_t *rec_last;
+    size_t rec_size;
+    int rec_fps;
+    bool rec_has;
+    uint64_t rec_next_ms;
 #ifdef CTERM_HAVE_KDE_BLUR
     struct wl_registry *blur_registry;
     struct wl_display *blur_display;
@@ -67,6 +76,8 @@ typedef struct {
     struct org_kde_kwin_blur *blur;
 #endif
 } Sdl;
+
+static FILE *rec_start(int width, int height, int *fps_out);
 
 static void update_metrics(Sdl *s)
 {
@@ -573,6 +584,8 @@ static bool sdl_init(CtBackend *be, const CtConfig *cfg, char *err, size_t errsz
         const char *delay = getenv("CTERM_SCREENSHOT_DELAY_MS");
         s->shot_delay = delay ? (uint64_t)strtoul(delay, NULL, 10) : 400;
     }
+    s->rec = rec_start(cfg->width, cfg->height, &s->rec_fps);
+    s->rec_next_ms = SDL_GetTicks();
 
     CT_LOG("sdl3: driver=%s renderer=%s scale=%.2f size=%dx%d",
            SDL_GetCurrentVideoDriver(), SDL_GetRendererName(s->ren),
@@ -580,11 +593,99 @@ static bool sdl_init(CtBackend *be, const CtConfig *cfg, char *err, size_t errsz
     return true;
 }
 
+static void rec_frame(Sdl *s)
+{
+    if (!s->rec || !s->ren)
+        return;
+    uint64_t now = SDL_GetTicks();
+    int step = 1000 / (s->rec_fps > 0 ? s->rec_fps : 20);
+    if (s->rec_has && now < s->rec_next_ms)
+        return; /* a frame is still current; wait for the next slot */
+    SDL_Surface *surf = SDL_RenderReadPixels(s->ren, NULL);
+    if (!surf)
+        return;
+    SDL_Surface *conv = surf;
+    if (surf->format != SDL_PIXELFORMAT_RGBA32) {
+        conv = SDL_ConvertSurface(surf, SDL_PIXELFORMAT_RGBA32);
+        SDL_DestroySurface(surf);
+        if (!conv)
+            return;
+    }
+    size_t sz = (size_t)s->pw * (size_t)s->ph * 4;
+    if (!s->rec_last || s->rec_size != sz) {
+        uint8_t *p = realloc(s->rec_last, sz);
+        if (!p) {
+            SDL_DestroySurface(conv);
+            return;
+        }
+        s->rec_last = p;
+        s->rec_size = sz;
+    }
+    const int w = s->pw < conv->w ? s->pw : conv->w;
+    const int h = s->ph < conv->h ? s->ph : conv->h;
+    const uint8_t *src = conv->pixels;
+    for (int y = 0; y < h; y++)
+        memcpy(s->rec_last + (size_t)y * (size_t)s->pw * 4,
+               src + (size_t)y * (size_t)conv->pitch, (size_t)w * 4);
+    SDL_DestroySurface(conv);
+    s->rec_has = true;
+    (void)step;
+}
+
+static void rec_emit(Sdl *s)
+{
+    if (!s->rec || !s->rec_has)
+        return;
+    uint64_t now = SDL_GetTicks();
+    int step = 1000 / (s->rec_fps > 0 ? s->rec_fps : 20);
+    /* After long stalls resync instead of dumping hundreds of duplicates. */
+    if (now > s->rec_next_ms + (uint64_t)step * 10)
+        s->rec_next_ms = now;
+    while (now >= s->rec_next_ms) {
+        fwrite(s->rec_last, 1, s->rec_size, s->rec);
+        s->rec_next_ms += (uint64_t)step;
+    }
+}
+
+static FILE *rec_start(int width, int height, int *fps_out)
+{
+    const char *path = getenv("CTERM_RECORD");
+    if (!path || !*path)
+        return NULL;
+    int fps = 20;
+    const char *rf = getenv("CTERM_RECORD_FPS");
+    if (rf && atoi(rf) > 0)
+        fps = atoi(rf);
+    char cmd[1200];
+    snprintf(cmd, sizeof cmd,
+             "ffmpeg -y -v error -f rawvideo -pixel_format rgba "
+             "-video_size %dx%d -framerate %d -i - -c:v libx264 "
+             "-preset veryfast -crf 20 -pix_fmt yuv420p '%.900s'",
+             width, height, fps, path);
+    FILE *f = popen(cmd, "w");
+    if (!f) {
+        CT_WARN("record: cannot start ffmpeg");
+        return NULL;
+    }
+    /* CEF children exec the same binary; without CLOEXEC they inherit the
+     * pipe write end and ffmpeg never sees EOF (unfinished mp4). */
+    fcntl(fileno(f), F_SETFD, FD_CLOEXEC);
+    CT_LOG("record: %s (%dx%d @ %d fps)", path, width, height, fps);
+    *fps_out = fps;
+    return f;
+}
+
 static void sdl_shutdown(CtBackend *be)
 {
     Sdl *s = be->impl;
     if (!s)
         return;
+    if (s->rec) {
+        pclose(s->rec); /* finalizes the mp4 */
+        s->rec = NULL;
+    }
+    free(s->rec_last);
+    s->rec_last = NULL;
 #ifdef CTERM_HAVE_KDE_BLUR
     if (s->bg_effect) {
         ext_background_effect_surface_v1_destroy(s->bg_effect);
@@ -645,6 +746,7 @@ static void sdl_wait(CtBackend *be, int timeout_ms)
     Sdl *s = be->impl;
     if (!s)
         return;
+    rec_emit(s);
     drain_events(s);
     if (s->qcount > 0)
         return;
@@ -831,6 +933,8 @@ static void sdl_present(CtBackend *be, const CtScene *scene)
 
     batch_flush(s);
     SDL_SetRenderClipRect(s->ren, NULL);
+
+    rec_frame(s);
 
     if (s->shot_path && !s->shot_done &&
         SDL_GetTicks() - s->shot_start >= s->shot_delay) {
