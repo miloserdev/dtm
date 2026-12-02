@@ -527,6 +527,9 @@ static void fb_shutdown(CtBackend *be)
   if (f->fd >= 0)
     close(f->fd);
   ct_linux_input_destroy(f->input);
+  /* Hand the VT back to the kernel console, otherwise the last frame stays
+   * frozen on screen in KD_GRAPHICS after exit and looks like a hang. */
+  ct_linux_console_graphics_leave(f->console_handle);
   free(f->canvas);
   free(f->dump_path);
   free(f);
