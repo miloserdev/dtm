@@ -1,5 +1,7 @@
 #include "cterm/pane.h"
 
+#include <xkbcommon/xkbcommon-keysyms.h>
+
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,6 +18,8 @@ typedef struct {
     double t0;
     char **frames;
     int nframes;
+    int art_w, art_h;
+    float art_fps;
     bool busy;
 } GreetView;
 
@@ -67,7 +71,84 @@ static void draw_string(GreetView *v, CtScene *scene, float x, float y,
     }
 }
 
-/* ------------------------------------------------------------ frame file */
+/* ------------------------------------------------- .aascii frame file */
+/* Format (see tools/gif2aascii.c):
+ *   aascii 1 / width W / height H / frames N / fps F / blank line / data */
+
+static bool parse_aascii(GreetView *v, const char *buf)
+{
+    const char *p = buf;
+    char line[256];
+    int ver = 0;
+    long w = 0, h = 0, n = 0;
+    float fps = 0.0f;
+    bool first = true, header_done = false;
+    while (p && *p) {
+        const char *nl = strchr(p, '\n');
+        size_t len = nl ? (size_t)(nl - p) : strlen(p);
+        if (len == 0) {
+            p = nl ? nl + 1 : NULL;
+            header_done = true;
+            break;
+        }
+        if (len >= sizeof line)
+            len = sizeof line - 1;
+        memcpy(line, p, len);
+        line[len] = '\0';
+        if (first) {
+            if (sscanf(line, "aascii %d", &ver) != 1 || ver != 1)
+                return false;
+            first = false;
+        } else {
+            unsigned long u = 0;
+            float f = 0.0f;
+            if (sscanf(line, "width %lu", &u) == 1)
+                w = (long)u;
+            else if (sscanf(line, "height %lu", &u) == 1)
+                h = (long)u;
+            else if (sscanf(line, "frames %lu", &u) == 1)
+                n = (long)u;
+            else if (sscanf(line, "fps %f", &f) == 1)
+                fps = f;
+        }
+        p = nl ? nl + 1 : NULL;
+    }
+    if (!header_done || w <= 0 || h <= 0 || n <= 0 || n > 100000 || fps <= 0.0f)
+        return false;
+
+    v->frames = calloc((size_t)n, sizeof *v->frames);
+    if (!v->frames)
+        return false;
+    for (long i = 0; i < n; i++) {
+        size_t cap = 0;
+        for (long r = 0; r < h; r++) {
+            const char *nl = p ? strchr(p, '\n') : NULL;
+            size_t len = nl ? (size_t)(nl - p) : (p ? strlen(p) : 0);
+            cap += len + 1;
+        }
+        char *f = malloc(cap + 1);
+        if (!f)
+            return false;
+        size_t off = 0;
+        for (long r = 0; r < h; r++) {
+            const char *nl = p ? strchr(p, '\n') : NULL;
+            size_t len = nl ? (size_t)(nl - p) : (p ? strlen(p) : 0);
+            if (len > 0 && p) {
+                memcpy(f + off, p, len);
+                off += len;
+            }
+            f[off++] = '\n';
+            p = nl ? nl + 1 : NULL;
+        }
+        f[off] = '\0';
+        v->frames[i] = f;
+    }
+    v->nframes = (int)n;
+    v->art_w = (int)w;
+    v->art_h = (int)h;
+    v->art_fps = fps;
+    return true;
+}
 
 static void load_art(GreetView *v, const CtConfig *cfg)
 {
@@ -82,8 +163,9 @@ static void load_art(GreetView *v, const CtConfig *cfg)
     fseek(f, 0, SEEK_END);
     long n = ftell(f);
     fseek(f, 0, SEEK_SET);
-    if (n <= 0 || n > (8 << 20)) {
+    if (n <= 0 || n > (64 << 20)) {
         fclose(f);
+        CT_WARN("greeting: %s is empty or too large", path);
         return;
     }
     char *buf = malloc((size_t)n + 1);
@@ -94,61 +176,27 @@ static void load_art(GreetView *v, const CtConfig *cfg)
     size_t got = fread(buf, 1, (size_t)n, f);
     fclose(f);
     buf[got] = '\0';
-
-    char *cur = NULL;
-    size_t cur_len = 0, cur_cap = 0;
-    char *line = buf;
-    while (line && *line) {
-        char *nl = strchr(line, '\n');
-        size_t len = nl ? (size_t)(nl - line) : strlen(line);
-        bool sep = len >= 3 && line[0] == '-' && line[1] == '-' &&
-                   line[2] == '-';
-        if (sep) {
-            if (cur_len > 0) {
-                char **nf = realloc(v->frames,
-                                    (size_t)(v->nframes + 1) * sizeof *nf);
-                if (nf) {
-                    v->frames = nf;
-                    v->frames[v->nframes++] = cur;
-                } else {
-                    free(cur);
-                }
-                cur = NULL;
-                cur_len = cur_cap = 0;
-            }
-        } else {
-            if (cur_len + len + 2 > cur_cap) {
-                size_t cap = (cur_len + len + 2) * 2;
-                char *np = realloc(cur, cap);
-                if (!np)
-                    break;
-                cur = np;
-                cur_cap = cap;
-            }
-            memcpy(cur + cur_len, line, len);
-            cur_len += len;
-            cur[cur_len++] = '\n';
-            cur[cur_len] = '\0';
-        }
-        line = nl ? nl + 1 : NULL;
-    }
-    if (cur_len > 0) {
-        char **nf =
-            realloc(v->frames, (size_t)(v->nframes + 1) * sizeof *nf);
-        if (nf) {
-            v->frames = nf;
-            v->frames[v->nframes++] = cur;
-        } else {
-            free(cur);
-        }
+    if (!parse_aascii(v, buf)) {
+        CT_WARN("greeting: %s is not a valid .aascii file", path);
+        for (int i = 0; i < v->nframes; i++)
+            free(v->frames[i]);
+        free(v->frames);
+        v->frames = NULL;
+        v->nframes = 0;
     }
     free(buf);
 }
 
-static int frame_width(const char *frame)
+static void draw_frames(GreetView *v, CtScene *scene, const CtConfig *cfg,
+                        double elapsed)
 {
-    int maxw = 0, w = 0;
+    (void)cfg;
+    float fps = v->art_fps > 0.0f ? v->art_fps : 10.0f;
+    int idx = (int)(elapsed * (double)fps) % v->nframes;
+    const char *frame = v->frames[idx];
+
     size_t len = strlen(frame);
+    int rows = 0, maxw = 0, w = 0;
     for (const char *p = frame; *p;) {
         uint32_t cp;
         int adv = ct_utf8_decode(p, len - (size_t)(p - frame), &cp);
@@ -158,41 +206,23 @@ static int frame_width(const char *frame)
         if (cp == '\n') {
             if (w > maxw)
                 maxw = w;
+            rows++;
             w = 0;
         } else {
             w++;
         }
     }
-    return w > maxw ? w : maxw;
-}
-
-static void draw_frames(GreetView *v, CtScene *scene, const CtConfig *cfg,
-                        double elapsed)
-{
-    float speed = cfg && cfg->greeting_speed > 0.0f ? cfg->greeting_speed
-                                                    : 10.0f;
-    int idx = (int)(elapsed * (double)speed) % v->nframes;
-    const char *frame = v->frames[idx];
-
-    int rows = 1;
-    for (const char *p = frame; *p; p++)
-        if (*p == '\n')
-            rows++;
-    if (frame[0] && frame[strlen(frame) - 1] == '\n')
-        rows--;
-    int cols = frame_width(frame);
-    if (rows < 1 || cols < 1)
+    if (rows < 1 || maxw < 1)
         return;
 
     float cw = (float)v->cw, ch = (float)v->ch;
-    float ox = v->content.x + ((float)v->content.w - (float)cols * cw) * 0.5f;
+    float ox = v->content.x + ((float)v->content.w - (float)maxw * cw) * 0.5f;
     float oy = v->content.y + ((float)v->content.h - (float)rows * ch) * 0.5f;
     CtColor top = CT_RGB(185, 103, 255);
     CtColor bot = CT_RGB(255, 113, 206);
 
     int row = 0;
     float x = ox;
-    size_t len = strlen(frame);
     for (const char *p = frame; *p;) {
         uint32_t cp;
         int adv = ct_utf8_decode(p, len - (size_t)(p - frame), &cp);
@@ -353,8 +383,25 @@ static bool gv_key(CtPaneView *view, uint32_t keysym, uint8_t mods,
     (void)mods;
     (void)repeat;
     GreetView *v = view->impl;
-    if (pressed)
+    if (pressed) {
+        /* lone modifier presses must not dismiss (IME/WM noise) */
+        switch (keysym) {
+        case XKB_KEY_Shift_L:
+        case XKB_KEY_Shift_R:
+        case XKB_KEY_Control_L:
+        case XKB_KEY_Control_R:
+        case XKB_KEY_Alt_L:
+        case XKB_KEY_Alt_R:
+        case XKB_KEY_Super_L:
+        case XKB_KEY_Super_R:
+        case XKB_KEY_Meta_L:
+        case XKB_KEY_Meta_R:
+        case XKB_KEY_Caps_Lock:
+        case XKB_KEY_ISO_Level3_Shift:
+            return true;
+        }
         dismiss(v);
+    }
     return true; /* swallow the dismissing and released keys */
 }
 
