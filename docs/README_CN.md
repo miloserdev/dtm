@@ -1,3 +1,5 @@
+<img width="100%" alt="demo.gif" src="https://raw.githubusercontent.com/miloserdev/dtm/refs/heads/master/docs/demo.gif" />
+
 # DTM — Dynamic Tiling Manager（动态平铺管理器）
 
 [English](README_EN.md) | **简体中文**
