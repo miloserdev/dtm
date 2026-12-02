@@ -1,4 +1,4 @@
-#include "cterm/commands.h"
+#include "dtm/commands.h"
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
@@ -17,14 +17,14 @@ static args_command_t tab_table[];
 static args_command_t pane_table[];
 static args_command_t root_table[];
 
-static CtCommandHost *host_of(args_context_t *ctx)
+static DtmCommandHost *host_of(args_context_t *ctx)
 {
     return ctx->data;
 }
 
 static void out_fmt(args_context_t *ctx, const char *fmt, ...)
 {
-    CtCommandHost *h = host_of(ctx);
+    DtmCommandHost *h = host_of(ctx);
     if (!h || !h->output)
         return;
     char buf[CMD_ACTION_MAX];
@@ -37,7 +37,7 @@ static void out_fmt(args_context_t *ctx, const char *fmt, ...)
 
 static int apply(args_context_t *ctx, const char *action)
 {
-    CtCommandHost *h = host_of(ctx);
+    DtmCommandHost *h = host_of(ctx);
     if (h && h->apply)
         h->apply(h->user, action);
     return 0;
@@ -469,11 +469,11 @@ static args_command_t root_table[] = {
     {"paste", h_paste, NULL, 0, "paste the clipboard", NULL},
     {"help", h_help, NULL, 0, "show command tree (optionally: help tab|pane)", NULL},
     {"bars", h_bars_toggle, NULL, 0, "toggle tab and status bars", NULL},
-    {"quit", h_quit, NULL, 0, "quit cterm", NULL},
+    {"quit", h_quit, NULL, 0, "quit dtm", NULL},
     {NULL, NULL, NULL, 0, NULL, NULL},
 };
 
-static const CtPaletteItem k_palette[] = {
+static const DtmPaletteItem k_palette[] = {
     {"Tab", "New", "Create a new tab", "tab new", "tab.new", false},
     {"Tab", "Close", "Close the active tab", "tab close", "tab.close", false},
     {"Tab", "Next", "Switch to the next tab", "tab next", "tab.next", false},
@@ -565,10 +565,10 @@ static const CtPaletteItem k_palette[] = {
      "view.reload", false},
     {"Help", "Show Command Tree", "Show commands and subcommands", "help", "",
      false},
-    {"Application", "Quit", "Quit cterm", "quit", "quit", false},
+    {"Application", "Quit", "Quit dtm", "quit", "quit", false},
 };
 
-static const CtPaletteItem k_view_change_menu[] = {
+static const DtmPaletteItem k_view_change_menu[] = {
     {NULL, "Terminal", "Replace the active view with a terminal",
      "view change terminal", "view.change@terminal", false, NULL},
     {NULL, "Dummy", "Replace the active view with an empty dummy",
@@ -590,11 +590,11 @@ static const CtPaletteItem k_view_change_menu[] = {
      "view change cef ", "", true, NULL},
 };
 
-const CtPaletteItem *ct_commands_submenu(const char *id, int *count)
+const DtmPaletteItem *dtm_commands_submenu(const char *id, int *count)
 {
     if (id && strcmp(id, "view.change") == 0) {
         if (count)
-            *count = (int)CT_ARRAY_LEN(k_view_change_menu);
+            *count = (int)DTM_ARRAY_LEN(k_view_change_menu);
         return k_view_change_menu;
     }
     if (count)
@@ -602,10 +602,10 @@ const CtPaletteItem *ct_commands_submenu(const char *id, int *count)
     return NULL;
 }
 
-const CtPaletteItem *ct_commands_palette(int *count)
+const DtmPaletteItem *dtm_commands_palette(int *count)
 {
     if (count)
-        *count = (int)CT_ARRAY_LEN(k_palette);
+        *count = (int)DTM_ARRAY_LEN(k_palette);
     return k_palette;
 }
 
@@ -654,7 +654,7 @@ static void filter_capture(const char *cap, char *out, size_t outsz)
         out[o - 1] = '\0';
 }
 
-int ct_commands_execute(CtCommandHost *host, const char *line)
+int dtm_commands_execute(DtmCommandHost *host, const char *line)
 {
     if (!host || !line)
         return -1;
@@ -722,7 +722,7 @@ int ct_commands_execute(CtCommandHost *host, const char *line)
     return rc;
 }
 
-bool ct_commands_completions(const char *line, int cursor, CtCompletion *out,
+bool dtm_commands_completions(const char *line, int cursor, DtmCompletion *out,
                              char *msg, size_t msg_cap)
 {
     if (!line || !out)
@@ -784,7 +784,7 @@ bool ct_commands_completions(const char *line, int cursor, CtCompletion *out,
     partial[plen] = '\0';
 
     for (int k = 0; table[k].name != NULL &&
-                    out->count < CT_COMPLETION_MAX; k++) {
+                    out->count < DTM_COMPLETION_MAX; k++) {
         if (strncmp(table[k].name, partial, (size_t)plen) == 0)
             out->items[out->count++] = table[k].name;
     }
@@ -816,7 +816,7 @@ bool ct_commands_completions(const char *line, int cursor, CtCompletion *out,
     return true;
 }
 
-bool ct_commands_complete(const char *line, int cursor, char *out_line,
+bool dtm_commands_complete(const char *line, int cursor, char *out_line,
                           size_t out_cap, int *out_cursor, char *msg,
                           size_t msg_cap)
 {
@@ -825,8 +825,8 @@ bool ct_commands_complete(const char *line, int cursor, char *out_line,
     out_line[0] = '\0';
     msg[0] = '\0';
 
-    CtCompletion c;
-    if (!ct_commands_completions(line, cursor, &c, msg, msg_cap))
+    DtmCompletion c;
+    if (!dtm_commands_completions(line, cursor, &c, msg, msg_cap))
         return false;
 
     int len = (int)strlen(line);

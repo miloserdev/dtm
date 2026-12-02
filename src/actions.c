@@ -1,101 +1,101 @@
-#include "cterm/actions.h"
+#include "dtm/actions.h"
 
 #include <strings.h>
 
 typedef struct {
     const char *name;
-    CtActionId id;
+    DtmActionId id;
 } ActionName;
 
 static const ActionName k_actions[] = {
-    {"quit", CT_ACT_QUIT},
-    {"command.open", CT_ACT_COMMAND_OPEN},
-    {"theme.dark", CT_ACT_THEME_DARK},
-    {"theme.light", CT_ACT_THEME_LIGHT},
-    {"theme.toggle", CT_ACT_THEME_TOGGLE},
-    {"tab.new", CT_ACT_TAB_NEW},
-    {"tab.close", CT_ACT_TAB_CLOSE},
-    {"tab.next", CT_ACT_TAB_NEXT},
-    {"tab.prev", CT_ACT_TAB_PREV},
-    {"tab.select", CT_ACT_TAB_SELECT},
-    {"pane.split_horizontal", CT_ACT_PANE_SPLIT_H},
-    {"pane.split_vertical", CT_ACT_PANE_SPLIT_V},
-    {"pane.close", CT_ACT_PANE_CLOSE},
-    {"pane.zoom", CT_ACT_PANE_ZOOM},
-    {"pane.next", CT_ACT_PANE_NEXT},
-    {"pane.prev", CT_ACT_PANE_PREV},
-    {"pane.focus_left", CT_ACT_PANE_FOCUS_LEFT},
-    {"pane.focus_right", CT_ACT_PANE_FOCUS_RIGHT},
-    {"pane.focus_up", CT_ACT_PANE_FOCUS_UP},
-    {"pane.focus_down", CT_ACT_PANE_FOCUS_DOWN},
-    {"pane.resize_left", CT_ACT_PANE_RESIZE_LEFT},
-    {"pane.resize_right", CT_ACT_PANE_RESIZE_RIGHT},
-    {"pane.resize_up", CT_ACT_PANE_RESIZE_UP},
-    {"pane.resize_down", CT_ACT_PANE_RESIZE_DOWN},
-    {"scroll.up", CT_ACT_SCROLL_UP},
-    {"scroll.down", CT_ACT_SCROLL_DOWN},
-    {"scroll.page_up", CT_ACT_SCROLL_PAGE_UP},
-    {"scroll.page_down", CT_ACT_SCROLL_PAGE_DOWN},
-    {"scroll.top", CT_ACT_SCROLL_TOP},
-    {"scroll.bottom", CT_ACT_SCROLL_BOTTOM},
-    {"clipboard.copy", CT_ACT_CLIPBOARD_COPY},
-    {"clipboard.paste", CT_ACT_CLIPBOARD_PASTE},
-    {"mode.pane", CT_ACT_MODE_PANE},
-    {"mode.tab", CT_ACT_MODE_TAB},
-    {"mode.resize", CT_ACT_MODE_RESIZE},
-    {"mode.scroll", CT_ACT_MODE_SCROLL},
-    {"mode.exit", CT_ACT_MODE_EXIT},
-    {"tabbar.toggle", CT_ACT_TABBAR_TOGGLE},
-    {"statusbar.toggle", CT_ACT_STATUSBAR_TOGGLE},
-    {"viewnames.toggle", CT_ACT_VIEWNAMES_TOGGLE},
-    {"view.rename", CT_ACT_VIEW_RENAME},
-    {"view.autoname", CT_ACT_VIEW_AUTONAME},
-    {"view.align", CT_ACT_VIEW_ALIGN},
-    {"view.change", CT_ACT_VIEW_CHANGE},
-    {"view.navigate", CT_ACT_VIEW_NAVIGATE},
-    {"view.back", CT_ACT_VIEW_BACK},
-    {"view.forward", CT_ACT_VIEW_FORWARD},
-    {"view.reload", CT_ACT_VIEW_RELOAD},
-    {"tab.send", CT_ACT_TAB_SEND},
-    {"bars.toggle", CT_ACT_BARS_TOGGLE},
+    {"quit", DTM_ACT_QUIT},
+    {"command.open", DTM_ACT_COMMAND_OPEN},
+    {"theme.dark", DTM_ACT_THEME_DARK},
+    {"theme.light", DTM_ACT_THEME_LIGHT},
+    {"theme.toggle", DTM_ACT_THEME_TOGGLE},
+    {"tab.new", DTM_ACT_TAB_NEW},
+    {"tab.close", DTM_ACT_TAB_CLOSE},
+    {"tab.next", DTM_ACT_TAB_NEXT},
+    {"tab.prev", DTM_ACT_TAB_PREV},
+    {"tab.select", DTM_ACT_TAB_SELECT},
+    {"pane.split_horizontal", DTM_ACT_PANE_SPLIT_H},
+    {"pane.split_vertical", DTM_ACT_PANE_SPLIT_V},
+    {"pane.close", DTM_ACT_PANE_CLOSE},
+    {"pane.zoom", DTM_ACT_PANE_ZOOM},
+    {"pane.next", DTM_ACT_PANE_NEXT},
+    {"pane.prev", DTM_ACT_PANE_PREV},
+    {"pane.focus_left", DTM_ACT_PANE_FOCUS_LEFT},
+    {"pane.focus_right", DTM_ACT_PANE_FOCUS_RIGHT},
+    {"pane.focus_up", DTM_ACT_PANE_FOCUS_UP},
+    {"pane.focus_down", DTM_ACT_PANE_FOCUS_DOWN},
+    {"pane.resize_left", DTM_ACT_PANE_RESIZE_LEFT},
+    {"pane.resize_right", DTM_ACT_PANE_RESIZE_RIGHT},
+    {"pane.resize_up", DTM_ACT_PANE_RESIZE_UP},
+    {"pane.resize_down", DTM_ACT_PANE_RESIZE_DOWN},
+    {"scroll.up", DTM_ACT_SCROLL_UP},
+    {"scroll.down", DTM_ACT_SCROLL_DOWN},
+    {"scroll.page_up", DTM_ACT_SCROLL_PAGE_UP},
+    {"scroll.page_down", DTM_ACT_SCROLL_PAGE_DOWN},
+    {"scroll.top", DTM_ACT_SCROLL_TOP},
+    {"scroll.bottom", DTM_ACT_SCROLL_BOTTOM},
+    {"clipboard.copy", DTM_ACT_CLIPBOARD_COPY},
+    {"clipboard.paste", DTM_ACT_CLIPBOARD_PASTE},
+    {"mode.pane", DTM_ACT_MODE_PANE},
+    {"mode.tab", DTM_ACT_MODE_TAB},
+    {"mode.resize", DTM_ACT_MODE_RESIZE},
+    {"mode.scroll", DTM_ACT_MODE_SCROLL},
+    {"mode.exit", DTM_ACT_MODE_EXIT},
+    {"tabbar.toggle", DTM_ACT_TABBAR_TOGGLE},
+    {"statusbar.toggle", DTM_ACT_STATUSBAR_TOGGLE},
+    {"viewnames.toggle", DTM_ACT_VIEWNAMES_TOGGLE},
+    {"view.rename", DTM_ACT_VIEW_RENAME},
+    {"view.autoname", DTM_ACT_VIEW_AUTONAME},
+    {"view.align", DTM_ACT_VIEW_ALIGN},
+    {"view.change", DTM_ACT_VIEW_CHANGE},
+    {"view.navigate", DTM_ACT_VIEW_NAVIGATE},
+    {"view.back", DTM_ACT_VIEW_BACK},
+    {"view.forward", DTM_ACT_VIEW_FORWARD},
+    {"view.reload", DTM_ACT_VIEW_RELOAD},
+    {"tab.send", DTM_ACT_TAB_SEND},
+    {"bars.toggle", DTM_ACT_BARS_TOGGLE},
 };
 
-const char *ct_mode_name(CtMode mode)
+const char *dtm_mode_name(DtmMode mode)
 {
     switch (mode) {
-    case CT_MODE_NORMAL: return "normal";
-    case CT_MODE_PANE: return "pane";
-    case CT_MODE_TAB: return "tab";
-    case CT_MODE_RESIZE: return "resize";
-    case CT_MODE_SCROLL: return "scroll";
+    case DTM_MODE_NORMAL: return "normal";
+    case DTM_MODE_PANE: return "pane";
+    case DTM_MODE_TAB: return "tab";
+    case DTM_MODE_RESIZE: return "resize";
+    case DTM_MODE_SCROLL: return "scroll";
     default: return "normal";
     }
 }
 
-CtMode ct_mode_from_name(const char *name, CtMode fallback)
+DtmMode dtm_mode_from_name(const char *name, DtmMode fallback)
 {
     if (!name)
         return fallback;
-    for (int i = 0; i <= CT_MODE_SCROLL; i++)
-        if (strcasecmp(name, ct_mode_name((CtMode)i)) == 0)
-            return (CtMode)i;
+    for (int i = 0; i <= DTM_MODE_SCROLL; i++)
+        if (strcasecmp(name, dtm_mode_name((DtmMode)i)) == 0)
+            return (DtmMode)i;
     return fallback;
 }
 
-const char *ct_action_name(CtActionId id)
+const char *dtm_action_name(DtmActionId id)
 {
-    for (size_t i = 0; i < CT_ARRAY_LEN(k_actions); i++)
+    for (size_t i = 0; i < DTM_ARRAY_LEN(k_actions); i++)
         if (k_actions[i].id == id)
             return k_actions[i].name;
     return "none";
 }
 
-bool ct_action_parse(const char *text, CtAction *out)
+bool dtm_action_parse(const char *text, DtmAction *out)
 {
     if (!out)
         return false;
     memset(out, 0, sizeof *out);
-    out->id = CT_ACT_NONE;
+    out->id = DTM_ACT_NONE;
     if (!text || !*text)
         return false;
 
@@ -107,20 +107,20 @@ bool ct_action_parse(const char *text, CtAction *out)
     memcpy(base, text, n);
     base[n] = '\0';
 
-    for (size_t i = 0; i < CT_ARRAY_LEN(k_actions); i++) {
+    for (size_t i = 0; i < DTM_ARRAY_LEN(k_actions); i++) {
         if (strcmp(base, k_actions[i].name) != 0)
             continue;
         out->id = k_actions[i].id;
         if (!sep)
             return true;
-        if ((out->id == CT_ACT_TAB_SELECT || out->id == CT_ACT_TAB_SEND) &&
+        if ((out->id == DTM_ACT_TAB_SELECT || out->id == DTM_ACT_TAB_SEND) &&
             *sep == ':') {
             out->arg = atoi(sep + 1);
-        } else if (out->id == CT_ACT_VIEW_ALIGN && *sep == '@') {
+        } else if (out->id == DTM_ACT_VIEW_ALIGN && *sep == '@') {
             const char *a = sep + 1;
-            out->arg = strcasecmp(a, "left") == 0 ? CT_ALIGN_LEFT
-                       : strcasecmp(a, "right") == 0 ? CT_ALIGN_RIGHT
-                                                     : CT_ALIGN_CENTER;
+            out->arg = strcasecmp(a, "left") == 0 ? DTM_ALIGN_LEFT
+                       : strcasecmp(a, "right") == 0 ? DTM_ALIGN_RIGHT
+                                                     : DTM_ALIGN_CENTER;
         } else if (*sep == '@' && sep[1]) {
             out->payload = sep + 1;
         }
@@ -129,25 +129,25 @@ bool ct_action_parse(const char *text, CtAction *out)
     return false;
 }
 
-bool ct_action_is_repeatable(const CtAction *action)
+bool dtm_action_is_repeatable(const DtmAction *action)
 {
     if (!action)
         return false;
     switch (action->id) {
-    case CT_ACT_PANE_FOCUS_LEFT:
-    case CT_ACT_PANE_FOCUS_RIGHT:
-    case CT_ACT_PANE_FOCUS_UP:
-    case CT_ACT_PANE_FOCUS_DOWN:
-    case CT_ACT_PANE_RESIZE_LEFT:
-    case CT_ACT_PANE_RESIZE_RIGHT:
-    case CT_ACT_PANE_RESIZE_UP:
-    case CT_ACT_PANE_RESIZE_DOWN:
-    case CT_ACT_SCROLL_UP:
-    case CT_ACT_SCROLL_DOWN:
-    case CT_ACT_SCROLL_PAGE_UP:
-    case CT_ACT_SCROLL_PAGE_DOWN:
-    case CT_ACT_SCROLL_TOP:
-    case CT_ACT_SCROLL_BOTTOM:
+    case DTM_ACT_PANE_FOCUS_LEFT:
+    case DTM_ACT_PANE_FOCUS_RIGHT:
+    case DTM_ACT_PANE_FOCUS_UP:
+    case DTM_ACT_PANE_FOCUS_DOWN:
+    case DTM_ACT_PANE_RESIZE_LEFT:
+    case DTM_ACT_PANE_RESIZE_RIGHT:
+    case DTM_ACT_PANE_RESIZE_UP:
+    case DTM_ACT_PANE_RESIZE_DOWN:
+    case DTM_ACT_SCROLL_UP:
+    case DTM_ACT_SCROLL_DOWN:
+    case DTM_ACT_SCROLL_PAGE_UP:
+    case DTM_ACT_SCROLL_PAGE_DOWN:
+    case DTM_ACT_SCROLL_TOP:
+    case DTM_ACT_SCROLL_BOTTOM:
         return true;
     default:
         return false;

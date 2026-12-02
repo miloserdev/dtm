@@ -1,22 +1,22 @@
-#ifndef CTERM_CONFIG_H
-#define CTERM_CONFIG_H
+#ifndef DTM_CONFIG_H
+#define DTM_CONFIG_H
 
-#include "cterm/common.h"
-#include "cterm/theme.h"
+#include "dtm/common.h"
+#include "dtm/theme.h"
 
 typedef enum {
-    CT_ALIGN_LEFT = 0,
-    CT_ALIGN_CENTER,
-    CT_ALIGN_RIGHT,
-} CtAlign;
+    DTM_ALIGN_LEFT = 0,
+    DTM_ALIGN_CENTER,
+    DTM_ALIGN_RIGHT,
+} DtmAlign;
 
 typedef struct {
     char key[64];
     char mode[24];
     char action[256];
-} CtKeybind;
+} DtmKeybind;
 
-typedef struct CtConfig {
+typedef struct DtmConfig {
     char backend[16];       /* auto | x11 | wayland | kmsdrm | fb | dri */
     char shell[256];        /* empty: $SHELL, then /bin/sh */
     char term[32];          /* TERM value for children */
@@ -39,7 +39,7 @@ typedef struct CtConfig {
     char cef_user_agent[256];   /* empty: browser default */
     char cef_proxy[256];        /* e.g. socks5://127.0.0.1:9050; empty: none */
     char cef_log_severity[16];  /* verbose|info|warning|error|disable */
-    char cef_cache_path[512];   /* empty: /tmp/cterm-cef-<pid> */
+    char cef_cache_path[512];   /* empty: /tmp/dtm-cef-<pid> */
     char cef_background[32];    /* #rrggbb[aa] page background */
     char display_connector[64]; /* auto or DP-1/eDP-1/... */
     char display_mode[64];      /* preferred, max, or WxH[@R] */
@@ -59,7 +59,7 @@ typedef struct CtConfig {
     int status_bar_height;
     bool show_status_bar;
     bool show_view_names;
-    CtAlign view_name_align;
+    DtmAlign view_name_align;
     bool status_animation;
 
     char font_family[128];
@@ -71,15 +71,15 @@ typedef struct CtConfig {
     int ui_font_weight;
     float ui_font_line_height;
 
-    CtColor bg, fg, cursor, selection;
-    CtColor tabbar_bg, border, border_active;
-    CtColor palette[16];
+    DtmColor bg, fg, cursor, selection;
+    DtmColor tabbar_bg, border, border_active;
+    DtmColor palette[16];
 
     char theme_dark_path[512];
     char theme_light_path[512];
     bool theme_dark;
     float min_contrast;
-    CtTheme theme;
+    DtmTheme theme;
 
     float glow;             /* 0..1, cursor/border bloom */
     float glow_radius;      /* px */
@@ -89,28 +89,28 @@ typedef struct CtConfig {
     bool cursor_trail;
     float cursor_blink_rate;
 
-    CtKeybind *keybinds;
+    DtmKeybind *keybinds;
     int nkeybinds;
-    CtKeybind *tty_keybinds; /* extra bindings when cterm owns the console */
+    DtmKeybind *tty_keybinds; /* extra bindings when dtm owns the console */
     int ntty_keybinds;
 
     char source_path[512];
     uint64_t source_mtime;
     uint64_t source_mtime_ns;
-} CtConfig;
+} DtmConfig;
 
-void ct_config_defaults(CtConfig *cfg);
-bool ct_config_load(CtConfig *cfg, const char *path, char *err, size_t errsz);
-bool ct_config_reload(CtConfig *cfg, char *err, size_t errsz);
-bool ct_config_changed(const CtConfig *cfg);
-void ct_config_reset_fallback(CtConfig *cfg);
-bool ct_config_save_ui(CtConfig *cfg, char *err, size_t errsz);
-void ct_config_free(CtConfig *cfg);
-void ct_config_print(const CtConfig *cfg);
+void dtm_config_defaults(DtmConfig *cfg);
+bool dtm_config_load(DtmConfig *cfg, const char *path, char *err, size_t errsz);
+bool dtm_config_reload(DtmConfig *cfg, char *err, size_t errsz);
+bool dtm_config_changed(const DtmConfig *cfg);
+void dtm_config_reset_fallback(DtmConfig *cfg);
+bool dtm_config_save_ui(DtmConfig *cfg, char *err, size_t errsz);
+void dtm_config_free(DtmConfig *cfg);
+void dtm_config_print(const DtmConfig *cfg);
 
-CtColor ct_config_palette_color(const CtConfig *cfg, int idx);
-CtColor ct_config_resolve_color(const CtConfig *cfg, uint32_t color,
-                                CtColor def);
-void ct_config_apply_theme(CtConfig *cfg, const CtTheme *theme, bool dark);
+DtmColor dtm_config_palette_color(const DtmConfig *cfg, int idx);
+DtmColor dtm_config_resolve_color(const DtmConfig *cfg, uint32_t color,
+                                DtmColor def);
+void dtm_config_apply_theme(DtmConfig *cfg, const DtmTheme *theme, bool dark);
 
 #endif

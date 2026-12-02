@@ -41,7 +41,7 @@ Demo videos: [greeting-demo.mp4](media/greeting-demo.mp4) ·
 - **Greeting screen**: animated GIF rendered at startup, dismissed on the
   first key press. Legacy `.aascii` animations are still supported (deprecated).
 - **Backends**: SDL3 (Wayland/X11), direct KMS/DRM, framebuffer — same binary.
-- **Recording**: `CTERM_RECORD=out.mp4` records the app's own frames.
+- **Recording**: `DTM_RECORD=out.mp4` records the app's own frames.
 - **Robust input**: libinput with poll-multiplexed keyboard/pointer/DRM
   events, coalesced pointer motion, no stuck autorepeat.
 
@@ -102,8 +102,8 @@ cef/
 ```
 
 Paths are configurable in `cef.library` / `cef.resources` (see below), or via
-`CTERM_CEF_ROOT`, `CTERM_CEF_LIBRARY`, `CTERM_CEF_RESOURCES`. Children run
-unsandboxed by default; set `CTERM_CEF_SANDBOX=1` if your `chrome-sandbox` is
+`DTM_CEF_ROOT`, `DTM_CEF_LIBRARY`, `DTM_CEF_RESOURCES`. Children run
+unsandboxed by default; set `DTM_CEF_SANDBOX=1` if your `chrome-sandbox` is
 set up. If the library is missing, `cef:` panes report an error and the rest
 of DTM keeps working.
 
@@ -156,13 +156,12 @@ VT. Exiting restores the VT (`KD_TEXT`) and the saved CRTC mode.
 
 JSON, hot-reloaded when the file changes. Search order:
 
-1. `$CTERM_CONFIG`
-2. `$XDG_CONFIG_HOME/cterm/cterm.json`
-3. `~/.config/cterm/cterm.json`
-4. `configs/cterm.json` (repository sample)
+1. `$DTM_CONFIG`
+2. `$XDG_CONFIG_HOME/dtm/dtm.json`
+3. `~/.config/dtm/dtm.json`
+4. `configs/dtm.json` (repository sample)
 
-The file name/path keeps the historical `cterm` naming. A complete example
-lives in [`configs/cterm.json`](../configs/cterm.json).
+A complete example lives in [`configs/dtm.json`](../configs/dtm.json).
 
 ### Top level
 
@@ -193,7 +192,7 @@ lives in [`configs/cterm.json`](../configs/cterm.json).
 | `user_agent` | `""` | override the User-Agent |
 | `proxy` | `""` | e.g. `socks5://127.0.0.1:9050` |
 | `log_severity` | `warning` | `verbose`, `info`, `warning`, `error`, `disable` |
-| `cache_path` | `""` | Chromium cache dir; empty = `/tmp/cterm-cef-<pid>` |
+| `cache_path` | `""` | Chromium cache dir; empty = `/tmp/dtm-cef-<pid>` |
 | `background` | `#ffffff` | page background color |
 
 ### `display` (DRM/fbdev)
@@ -455,9 +454,9 @@ Open any view with the palette (`view change`, `tab new@SPEC`) or the
 ## Recording
 
 ```bash
-CTERM_RECORD=out.mp4 ./build/dtm                 # 20 fps default
-CTERM_RECORD=out.mp4 CTERM_RECORD_FPS=30 ./build/dtm
-CTERM_SCREENSHOT=out.bmp CTERM_SCREENSHOT_DELAY_MS=1500 ./build/dtm
+DTM_RECORD=out.mp4 ./build/dtm                 # 20 fps default
+DTM_RECORD=out.mp4 DTM_RECORD_FPS=30 ./build/dtm
+DTM_SCREENSHOT=out.bmp DTM_SCREENSHOT_DELAY_MS=1500 ./build/dtm
 ```
 
 Recording works on the SDL backend: frames are read back from the renderer,
@@ -482,15 +481,15 @@ rendering.
 
 | Variable | Description |
 |---|---|
-| `CTERM_CONFIG` | config path override |
-| `CTERM_TTY_KEYS` | force the console keybinding preset |
-| `CTERM_CEF_ROOT`, `CTERM_CEF_LIBRARY`, `CTERM_CEF_RESOURCES` | CEF paths |
-| `CTERM_CEF_SANDBOX` | `1` enables the Chromium sandbox |
-| `CTERM_RECORD`, `CTERM_RECORD_FPS` | frame recording |
-| `CTERM_SCREENSHOT`, `CTERM_SCREENSHOT_DELAY_MS` | screenshot then quit |
-| `CTERM_DRM_DUMP`, `CTERM_DRM_DUMP_DELAY_MS`, `CTERM_FBDEV_DUMP`, `CTERM_FBDEV_DUMP_DELAY_MS` | dump the console framebuffer |
-| `CTERM_BROWSER`, `CTERM_BROWSER_ARGS` | legacy CDP browser binary |
-| `CTERM_DEMO*`, `CTERM_SELFTEST_*` | internal test harnesses |
+| `DTM_CONFIG` | config path override |
+| `DTM_TTY_KEYS` | force the console keybinding preset |
+| `DTM_CEF_ROOT`, `DTM_CEF_LIBRARY`, `DTM_CEF_RESOURCES` | CEF paths |
+| `DTM_CEF_SANDBOX` | `1` enables the Chromium sandbox |
+| `DTM_RECORD`, `DTM_RECORD_FPS` | frame recording |
+| `DTM_SCREENSHOT`, `DTM_SCREENSHOT_DELAY_MS` | screenshot then quit |
+| `DTM_DRM_DUMP`, `DTM_DRM_DUMP_DELAY_MS`, `DTM_FBDEV_DUMP`, `DTM_FBDEV_DUMP_DELAY_MS` | dump the console framebuffer |
+| `DTM_BROWSER`, `DTM_BROWSER_ARGS` | legacy CDP browser binary |
+| `DTM_DEMO*`, `DTM_SELFTEST_*` | internal test harnesses |
 
 ## Tests
 
@@ -505,7 +504,7 @@ src/            core: terminal emulator, layout, config, views registry, CEF glu
 backends/       sdl/ (SDL3), drm/ (KMS/DRM), fbdev/, shared software renderer
 input/          libinput seat0 integration (poll-multiplexed)
 modules/        pane views: terminal, picture, dummy, browser, cef, greeting
-include/cterm/  public headers
+include/dtm/  public headers
 tools/          gif2aascii
 configs/        sample configuration
 themes/         sample VSCode themes
@@ -513,8 +512,6 @@ assets/         greeting media
 third_party/    vendored CEF C API headers, args_dispatcher
 docs/           documentation
 ```
-
-The C API namespaces keep the historical `ct_`/`CT_`/`CTERM_` prefixes.
 
 ## License
 

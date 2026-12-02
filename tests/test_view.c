@@ -1,4 +1,4 @@
-#include "cterm/pane.h"
+#include "dtm/pane.h"
 
 #include <unistd.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
@@ -48,10 +48,10 @@ static bool h_clip_set(void *user, const char *text)
     return false;
 }
 
-static bool scene_has_image(const CtScene *s)
+static bool scene_has_image(const DtmScene *s)
 {
     for (int i = 0; i < s->len; i++)
-        if (s->cmds[i].type == CT_DRAW_IMAGE)
+        if (s->cmds[i].type == DTM_DRAW_IMAGE)
             return true;
     return false;
 }
@@ -59,20 +59,20 @@ static bool scene_has_image(const CtScene *s)
 int main(int argc, char **argv)
 {
     const char *image = argc > 1 ? argv[1] : NULL;
-    CtConfig cfg;
-    ct_config_defaults(&cfg);
-    ct_views_init();
+    DtmConfig cfg;
+    dtm_config_defaults(&cfg);
+    dtm_views_init();
 
     char type[24];
     const char *arg = NULL;
-    CHECK(ct_view_parse_spec(NULL, type, sizeof type, &arg));
+    CHECK(dtm_view_parse_spec(NULL, type, sizeof type, &arg));
     CHECK(strcmp(type, "terminal") == 0 && arg == NULL);
-    CHECK(ct_view_parse_spec("picture:/tmp/a.png", type, sizeof type, &arg));
+    CHECK(dtm_view_parse_spec("picture:/tmp/a.png", type, sizeof type, &arg));
     CHECK(strcmp(type, "picture") == 0 && arg &&
           strcmp(arg, "/tmp/a.png") == 0);
-    CHECK(!ct_view_parse_spec(":", type, sizeof type, &arg));
+    CHECK(!dtm_view_parse_spec(":", type, sizeof type, &arg));
 
-    CtViewHost host = {
+    DtmViewHost host = {
         .user = NULL,
         .redraw = h_redraw,
         .title = h_title,
@@ -82,24 +82,24 @@ int main(int argc, char **argv)
     };
 
     char err[256] = {0};
-    CHECK(ct_view_create("nope", NULL, &host, &cfg, err, sizeof err) == NULL);
+    CHECK(dtm_view_create("nope", NULL, &host, &cfg, err, sizeof err) == NULL);
     CHECK(err[0] != '\0');
 
     if (image && access(image, R_OK) != 0)
         image = NULL;
     if (image) {
         err[0] = '\0';
-        CtPaneView *img = ct_view_create("picture", image, &host, &cfg, err,
+        DtmPaneView *img = dtm_view_create("picture", image, &host, &cfg, err,
                                          sizeof err);
         CHECK(img != NULL);
         if (img) {
             CHECK(strcmp(img->vt->type, "picture") == 0);
             CHECK(img->vt->title && img->vt->title(img)[0] != '\0');
-            img->vt->layout(img, (CtRect){0, 0, 800, 600}, 11, 24);
+            img->vt->layout(img, (DtmRect){0, 0, 800, 600}, 11, 24);
 
-            CtScene sc;
-            ct_scene_init(&sc);
-            ct_scene_reset(&sc, 1200, 760, cfg.bg);
+            DtmScene sc;
+            dtm_scene_init(&sc);
+            dtm_scene_reset(&sc, 1200, 760, cfg.bg);
             img->vt->render(img, &sc, &cfg, true);
             CHECK(scene_has_image(&sc));
 
@@ -112,9 +112,9 @@ int main(int argc, char **argv)
 
             CHECK(img->vt->key(img, XKB_KEY_plus, 0, true, false));
             img->vt->scroll(img, 3, 400, 300);
-            img->vt->mouse(img, CT_MOUSE_PRESS, 1, 100, 100, 0, 1);
-            img->vt->mouse(img, CT_MOUSE_MOVE, 1, 140, 120, 0, 1);
-            img->vt->mouse(img, CT_MOUSE_RELEASE, 1, 140, 120, 0, 1);
+            img->vt->mouse(img, DTM_MOUSE_PRESS, 1, 100, 100, 0, 1);
+            img->vt->mouse(img, DTM_MOUSE_MOVE, 1, 140, 120, 0, 1);
+            img->vt->mouse(img, DTM_MOUSE_RELEASE, 1, 140, 120, 0, 1);
             CHECK(img->vt->fd(img) < 0);
             CHECK(!img->vt->dead(img));
 
@@ -123,21 +123,21 @@ int main(int argc, char **argv)
             CHECK(redraws > before);
 
             img->vt->destroy(img);
-            ct_scene_free(&sc);
+            dtm_scene_free(&sc);
         }
     }
 
     err[0] = '\0';
-    CtPaneView *term = ct_view_create("terminal", "/bin/true", &host, &cfg,
+    DtmPaneView *term = dtm_view_create("terminal", "/bin/true", &host, &cfg,
                                       err, sizeof err);
     CHECK(term != NULL);
     if (term) {
         CHECK(strcmp(term->vt->type, "terminal") == 0);
-        term->vt->layout(term, (CtRect){0, 0, 880, 480}, 11, 24);
+        term->vt->layout(term, (DtmRect){0, 0, 880, 480}, 11, 24);
 
-        CtScene sc;
-        ct_scene_init(&sc);
-        ct_scene_reset(&sc, 1200, 760, cfg.bg);
+        DtmScene sc;
+        dtm_scene_init(&sc);
+        dtm_scene_reset(&sc, 1200, 760, cfg.bg);
         term->vt->render(term, &sc, &cfg, true);
         CHECK(term->vt->fd(term) >= 0);
 
@@ -149,14 +149,14 @@ int main(int argc, char **argv)
         CHECK(!term->vt->key(term, 'a', 0, true, false));
         term->vt->text(term, "x");
         term->vt->paste(term, "y");
-        term->vt->mouse(term, CT_MOUSE_PRESS, 1, 5, 5, 0, 1);
-        term->vt->mouse(term, CT_MOUSE_RELEASE, 1, 5, 5, 0, 1);
+        term->vt->mouse(term, DTM_MOUSE_PRESS, 1, 5, 5, 0, 1);
+        term->vt->mouse(term, DTM_MOUSE_RELEASE, 1, 5, 5, 0, 1);
 
         term->vt->destroy(term);
-        ct_scene_free(&sc);
+        dtm_scene_free(&sc);
     }
 
-    ct_config_free(&cfg);
+    dtm_config_free(&cfg);
 
     if (failures) {
         fprintf(stderr, "%d test(s) failed\n", failures);

@@ -1,4 +1,4 @@
-#include "cterm/backend.h"
+#include "dtm/backend.h"
 #include "fb_convert.h"
 #include "soft_render.h"
 #include "input/linux_input.h"
@@ -27,9 +27,9 @@ typedef struct {
 
     int mx, my;
     bool have_mouse;
-    CtLinuxInput *input;
+    DtmLinuxInput *input;
 
-    CtInputEvent q[FB_EVQ_CAP];
+    DtmInputEvent q[FB_EVQ_CAP];
     int qh, qt, qc;
     bool resize_pending;
 
@@ -43,7 +43,7 @@ typedef struct {
     bool initialized;
 } Fb;
 
-static void qpush(Fb *f, const CtInputEvent *ev)
+static void qpush(Fb *f, const DtmInputEvent *ev)
 {
     if (f->qc >= FB_EVQ_CAP)
         return;
@@ -52,7 +52,7 @@ static void qpush(Fb *f, const CtInputEvent *ev)
     f->qc++;
 }
 
-static int qpop(Fb *f, CtInputEvent *out)
+static int qpop(Fb *f, DtmInputEvent *out)
 {
     if (f->qc <= 0)
         return 0;
@@ -159,7 +159,7 @@ static bool write_bmp(const char *path, const uint32_t *px, int w, int h)
 
 
 
-static bool fb_init(CtBackend *be, const CtConfig *cfg, char *err, size_t errsz)
+static bool fb_init(DtmBackend *be, const DtmConfig *cfg, char *err, size_t errsz)
 {
     Fb *f = calloc(1, sizeof *f);
     if (!f) {
@@ -171,21 +171,21 @@ static bool fb_init(CtBackend *be, const CtConfig *cfg, char *err, size_t errsz)
     f->fd = -1;
     f->console_handle = -1;
 
-    const char *dump = getenv("CTERM_FBDEV_DUMP");
+    const char *dump = getenv("DTM_FBDEV_DUMP");
     if (dump && *dump) {
         f->dump = true;
         f->dump_path = strdup(dump);
-        f->dump_start = ct_now_ms();
-        const char *delay = getenv("CTERM_FBDEV_DUMP_DELAY_MS");
+        f->dump_start = dtm_now_ms();
+        const char *delay = getenv("DTM_FBDEV_DUMP_DELAY_MS");
         f->dump_delay = delay ? strtoull(delay, NULL, 10) : 500;
         f->w = cfg->width;
         f->h = cfg->height;
     } else {
         if ((getenv("DISPLAY") || getenv("WAYLAND_DISPLAY")) &&
-            !getenv("CTERM_FBDEV_FORCE")) {
+            !getenv("DTM_FBDEV_FORCE")) {
             snprintf(err, errsz,
                      "refusing fbdev inside a graphical session; "
-                     "run from a TTY or set CTERM_FBDEV_FORCE=1");
+                     "run from a TTY or set DTM_FBDEV_FORCE=1");
             return false;
         }
 
@@ -223,11 +223,11 @@ static bool fb_init(CtBackend *be, const CtConfig *cfg, char *err, size_t errsz)
             return false;
         }
 
-        f->console_handle = ct_linux_console_graphics_enter();
-        f->input = ct_linux_input_create(f->w, f->h, err, errsz);
+        f->console_handle = dtm_linux_console_graphics_enter();
+        f->input = dtm_linux_input_create(f->w, f->h, err, errsz);
         if (!f->input)
             return false;
-        CT_LOG("fbdev: %s %dx%d %dbpp line=%d", fb_path, f->w, f->h, bpp,
+        DTM_LOG("fbdev: %s %dx%d %dbpp line=%d", fb_path, f->w, f->h, bpp,
                (int)f->fix.line_length);
     }
 
@@ -247,7 +247,7 @@ static bool fb_init(CtBackend *be, const CtConfig *cfg, char *err, size_t errsz)
     return true;
 }
 
-static void fb_shutdown(CtBackend *be)
+static void fb_shutdown(DtmBackend *be)
 {
     Fb *f = be->impl;
     if (!f)
@@ -256,15 +256,15 @@ static void fb_shutdown(CtBackend *be)
         munmap(f->fb, f->fb_size);
     if (f->fd >= 0)
         close(f->fd);
-    ct_linux_input_destroy(f->input);
-    ct_linux_console_graphics_leave(f->console_handle);
+    dtm_linux_input_destroy(f->input);
+    dtm_linux_console_graphics_leave(f->console_handle);
     free(f->canvas);
     free(f->dump_path);
     free(f);
     be->impl = NULL;
 }
 
-static void fb_wait(CtBackend *be, int timeout_ms)
+static void fb_wait(DtmBackend *be, int timeout_ms)
 {
     Fb *f = be->impl;
     if (!f)
@@ -273,27 +273,27 @@ static void fb_wait(CtBackend *be, int timeout_ms)
         poll(NULL, 0, timeout_ms);
         return;
     }
-    ct_linux_input_wait(f->input, timeout_ms);
-    f->have_mouse = ct_linux_input_pointer(f->input, &f->mx, &f->my);
+    dtm_linux_input_wait(f->input, timeout_ms);
+    f->have_mouse = dtm_linux_input_pointer(f->input, &f->mx, &f->my);
 }
 
 
 
 
-static int fb_poll_input(CtBackend *be, CtInputEvent *out, int max)
+static int fb_poll_input(DtmBackend *be, DtmInputEvent *out, int max)
 {
     Fb *f = be->impl;
     if (!f)
         return 0;
     int n = 0;
     if (f->input)
-        n = ct_linux_input_poll(f->input, out, max);
+        n = dtm_linux_input_poll(f->input, out, max);
     while (n < max && qpop(f, &out[n]))
         n++;
     return n;
 }
 
-static bool fb_take_resize(CtBackend *be, int *w, int *h)
+static bool fb_take_resize(DtmBackend *be, int *w, int *h)
 {
     Fb *f = be->impl;
     if (!f || !f->resize_pending)
@@ -304,26 +304,26 @@ static bool fb_take_resize(CtBackend *be, int *w, int *h)
     return true;
 }
 
-static void fb_present(CtBackend *be, const CtScene *scene)
+static void fb_present(DtmBackend *be, const DtmScene *scene)
 {
     Fb *f = be->impl;
     if (!f || !f->canvas)
         return;
-    CtSoftRenderer sr = {.canvas = f->canvas, .w = f->w, .h = f->h,
+    DtmSoftRenderer sr = {.canvas = f->canvas, .w = f->w, .h = f->h,
                         .have_mouse = f->have_mouse, .mx = f->mx,
                         .my = f->my};
-  ct_soft_render(&sr, be->font, scene);
+  dtm_soft_render(&sr, be->font, scene);
 
     if (f->dump) {
-        if (!f->dump_done && ct_now_ms() - f->dump_start >= f->dump_delay) {
+        if (!f->dump_done && dtm_now_ms() - f->dump_start >= f->dump_delay) {
             f->dump_done = true;
             if (write_bmp(f->dump_path, f->canvas, f->w, f->h))
-                CT_LOG("fbdev dump saved: %s", f->dump_path);
+                DTM_LOG("fbdev dump saved: %s", f->dump_path);
             else
-                CT_WARN("fbdev dump failed: %s", f->dump_path);
-            CtInputEvent quit;
+                DTM_WARN("fbdev dump failed: %s", f->dump_path);
+            DtmInputEvent quit;
             memset(&quit, 0, sizeof quit);
-            quit.type = CT_INPUT_QUIT;
+            quit.type = DTM_INPUT_QUIT;
             qpush(f, &quit);
         }
         return;
@@ -331,25 +331,25 @@ static void fb_present(CtBackend *be, const CtScene *scene)
     blit(f);
 }
 
-static void fb_set_title(CtBackend *be, const char *title)
+static void fb_set_title(DtmBackend *be, const char *title)
 {
     (void)be;
     (void)title;
 }
 
-static void fb_set_opacity(CtBackend *be, float opacity)
+static void fb_set_opacity(DtmBackend *be, float opacity)
 {
     (void)be;
     (void)opacity;
 }
 
-static void fb_bell(CtBackend *be)
+static void fb_bell(DtmBackend *be)
 {
     (void)be;
     fputc('\a', stderr);
 }
 
-static bool fb_clipboard_get(CtBackend *be, char *buf, size_t cap)
+static bool fb_clipboard_get(DtmBackend *be, char *buf, size_t cap)
 {
     (void)be;
     (void)buf;
@@ -357,33 +357,33 @@ static bool fb_clipboard_get(CtBackend *be, char *buf, size_t cap)
     return false;
 }
 
-static bool fb_clipboard_set(CtBackend *be, const char *text)
+static bool fb_clipboard_set(DtmBackend *be, const char *text)
 {
     (void)be;
     (void)text;
     return false;
 }
 
-static void fb_set_cursor(CtBackend *be, CtCursorKind kind)
+static void fb_set_cursor(DtmBackend *be, DtmCursorKind kind)
 {
     (void)be;
     (void)kind;
 }
 
-static void fb_capture_mouse(CtBackend *be, bool enabled)
+static void fb_capture_mouse(DtmBackend *be, bool enabled)
 {
     (void)be;
     (void)enabled;
 }
 
-static void fb_font_changed(CtBackend *be)
+static void fb_font_changed(DtmBackend *be)
 {
     (void)be;
 }
 
-CtBackend *ct_backend_fbdev_new(void)
+DtmBackend *dtm_backend_fbdev_new(void)
 {
-    CtBackend *be = calloc(1, sizeof *be);
+    DtmBackend *be = calloc(1, sizeof *be);
     if (!be)
         return NULL;
     be->name = "fbdev";

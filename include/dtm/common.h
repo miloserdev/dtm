@@ -1,5 +1,5 @@
-#ifndef CTERM_COMMON_H
-#define CTERM_COMMON_H
+#ifndef DTM_COMMON_H
+#define DTM_COMMON_H
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -10,52 +10,52 @@
 #include <math.h>
 #include <time.h>
 
-#define CT_ARRAY_LEN(a) ((int)(sizeof(a) / sizeof((a)[0])))
+#define DTM_ARRAY_LEN(a) ((int)(sizeof(a) / sizeof((a)[0])))
 
 typedef struct {
     float x, y, w, h;
-} CtRect;
+} DtmRect;
 
 typedef struct {
     uint8_t r, g, b, a;
-} CtColor;
+} DtmColor;
 
-#define CT_RGBA(r, g, b, a) \
-    ((CtColor){(uint8_t)(r), (uint8_t)(g), (uint8_t)(b), (uint8_t)(a)})
-#define CT_RGB(r, g, b) CT_RGBA(r, g, b, 255)
+#define DTM_RGBA(r, g, b, a) \
+    ((DtmColor){(uint8_t)(r), (uint8_t)(g), (uint8_t)(b), (uint8_t)(a)})
+#define DTM_RGB(r, g, b) DTM_RGBA(r, g, b, 255)
 
-static inline float ct_clampf(float v, float lo, float hi)
+static inline float dtm_clampf(float v, float lo, float hi)
 {
     return v < lo ? lo : (v > hi ? hi : v);
 }
 
-static inline int ct_clampi(int v, int lo, int hi)
+static inline int dtm_clampi(int v, int lo, int hi)
 {
     return v < lo ? lo : (v > hi ? hi : v);
 }
 
-static inline CtColor ct_color_mul(CtColor c, float k)
+static inline DtmColor dtm_color_mul(DtmColor c, float k)
 {
-    float f = ct_clampf(k, 0.0f, 1.0f);
-    return CT_RGBA(c.r * f, c.g * f, c.b * f, c.a);
+    float f = dtm_clampf(k, 0.0f, 1.0f);
+    return DTM_RGBA(c.r * f, c.g * f, c.b * f, c.a);
 }
 
-static inline CtColor ct_color_alpha(CtColor c, float a)
+static inline DtmColor dtm_color_alpha(DtmColor c, float a)
 {
-    c.a = (uint8_t)(ct_clampf(a, 0.0f, 1.0f) * 255.0f + 0.5f);
+    c.a = (uint8_t)(dtm_clampf(a, 0.0f, 1.0f) * 255.0f + 0.5f);
     return c;
 }
 
-static inline CtColor ct_color_mix(CtColor a, CtColor b, float t)
+static inline DtmColor dtm_color_mix(DtmColor a, DtmColor b, float t)
 {
-    t = ct_clampf(t, 0.0f, 1.0f);
-    return CT_RGBA(a.r + (b.r - a.r) * t,
+    t = dtm_clampf(t, 0.0f, 1.0f);
+    return DTM_RGBA(a.r + (b.r - a.r) * t,
                    a.g + (b.g - a.g) * t,
                    a.b + (b.b - a.b) * t,
                    a.a + (b.a - a.a) * t);
 }
 
-static inline CtColor ct_color_hex(const char *s, CtColor fallback)
+static inline DtmColor dtm_color_hex(const char *s, DtmColor fallback)
 {
     unsigned r, g, b, a = 255;
     size_t n;
@@ -73,26 +73,26 @@ static inline CtColor ct_color_hex(const char *s, CtColor fallback)
     } else {
         return fallback;
     }
-    return CT_RGBA(r, g, b, a);
+    return DTM_RGBA(r, g, b, a);
 }
 
-static inline CtRect ct_rect_inset(CtRect r, float inset)
+static inline DtmRect dtm_rect_inset(DtmRect r, float inset)
 {
-    CtRect out = {r.x + inset, r.y + inset,
+    DtmRect out = {r.x + inset, r.y + inset,
                   r.w - inset * 2.0f, r.h - inset * 2.0f};
     if (out.w < 0.0f) out.w = 0.0f;
     if (out.h < 0.0f) out.h = 0.0f;
     return out;
 }
 
-static inline bool ct_rect_contains(CtRect r, float x, float y)
+static inline bool dtm_rect_contains(DtmRect r, float x, float y)
 {
     return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 }
 
 /* Decodes one UTF-8 sequence. Returns bytes consumed (>=1) and sets *cp to
  * U+FFFD on invalid input. */
-static inline int ct_utf8_decode(const char *s, int len, uint32_t *cp)
+static inline int dtm_utf8_decode(const char *s, int len, uint32_t *cp)
 {
     const unsigned char *p = (const unsigned char *)s;
     if (!s || len <= 0 || !cp) {
@@ -141,25 +141,25 @@ static inline int ct_utf8_decode(const char *s, int len, uint32_t *cp)
     return 1 + extra;
 }
 
-static inline uint64_t ct_now_ms(void)
+static inline uint64_t dtm_now_ms(void)
 {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
 }
 
-static inline double ct_now_sec(void)
+static inline double dtm_now_sec(void)
 {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
 }
 
-#define CT_LOG(...) \
+#define DTM_LOG(...) \
     do { fprintf(stderr, "[dtm] " __VA_ARGS__); fputc('\n', stderr); } while (0)
-#define CT_WARN(...) \
-    do { fprintf(stderr, "[cterm:warn] " __VA_ARGS__); fputc('\n', stderr); } while (0)
-#define CT_ERR(...) \
-    do { fprintf(stderr, "[cterm:error] " __VA_ARGS__); fputc('\n', stderr); } while (0)
+#define DTM_WARN(...) \
+    do { fprintf(stderr, "[dtm:warn] " __VA_ARGS__); fputc('\n', stderr); } while (0)
+#define DTM_ERR(...) \
+    do { fprintf(stderr, "[dtm:error] " __VA_ARGS__); fputc('\n', stderr); } while (0)
 
 #endif

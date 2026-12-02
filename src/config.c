@@ -1,5 +1,5 @@
-#include "cterm/config.h"
-#include "cterm/grid.h"
+#include "dtm/config.h"
+#include "dtm/grid.h"
 
 #include <cjson/cJSON.h>
 #include <errno.h>
@@ -8,7 +8,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static const CtKeybind k_default_keybinds[] = {
+static const DtmKeybind k_default_keybinds[] = {
     {"alt+x", "normal", "command.open"},
     {"ctrl+shift+p", "normal", "command.open"},
     {"f6", "normal", "theme.toggle"},
@@ -126,7 +126,7 @@ static void copy_str(char *dst, size_t n, const char *src)
     snprintf(dst, n, "%s", src ? src : "");
 }
 
-static const CtKeybind k_default_tty_keybinds[] = {
+static const DtmKeybind k_default_tty_keybinds[] = {
     {"super+return", "normal", "pane.zoom"},
     {"super+shift+return", "normal", "tab.new"},
     {"super+p", "normal", "command.open"},
@@ -158,7 +158,7 @@ static const CtKeybind k_default_tty_keybinds[] = {
     {"super+shift+9", "normal", "tab.send:9"},
 };
 
-static void keybinds_upsert_arr(CtKeybind **arr, int *n, const char *mode,
+static void keybinds_upsert_arr(DtmKeybind **arr, int *n, const char *mode,
                                const char *key, const char *action)
 {
     if (!key[0] || !action[0])
@@ -170,24 +170,24 @@ static void keybinds_upsert_arr(CtKeybind **arr, int *n, const char *mode,
             return;
         }
     }
-    CtKeybind *p = realloc(*arr, (size_t)(*n + 1) * sizeof *p);
+    DtmKeybind *p = realloc(*arr, (size_t)(*n + 1) * sizeof *p);
     if (!p)
         return;
     *arr = p;
-    CtKeybind *kb = &(*arr)[(*n)++];
+    DtmKeybind *kb = &(*arr)[(*n)++];
     memset(kb, 0, sizeof *kb);
     copy_str(kb->key, sizeof kb->key, key);
     copy_str(kb->mode, sizeof kb->mode, mode);
     copy_str(kb->action, sizeof kb->action, action);
 }
 
-static void keybinds_upsert(CtConfig *cfg, const char *mode, const char *key,
+static void keybinds_upsert(DtmConfig *cfg, const char *mode, const char *key,
                             const char *action)
 {
     keybinds_upsert_arr(&cfg->keybinds, &cfg->nkeybinds, mode, key, action);
 }
 
-void ct_config_defaults(CtConfig *cfg)
+void dtm_config_defaults(DtmConfig *cfg)
 {
     memset(cfg, 0, sizeof *cfg);
 
@@ -231,7 +231,7 @@ void ct_config_defaults(CtConfig *cfg)
     cfg->status_bar_height = 24;
     cfg->show_status_bar = true;
     cfg->show_view_names = false;
-    cfg->view_name_align = CT_ALIGN_CENTER;
+    cfg->view_name_align = DTM_ALIGN_CENTER;
     cfg->status_animation = true;
 
     copy_str(cfg->font_family, sizeof cfg->font_family, "DejaVu Sans Mono");
@@ -243,15 +243,15 @@ void ct_config_defaults(CtConfig *cfg)
     cfg->ui_font_weight = 400;
     cfg->ui_font_line_height = 1.35f;
 
-    cfg->bg = ct_color_hex("#101317e6", CT_RGB(16, 19, 23));
-    cfg->fg = ct_color_hex("#d8dee9", CT_RGB(216, 222, 233));
-    cfg->cursor = ct_color_hex("#88c0d0", CT_RGB(136, 192, 208));
-    cfg->selection = ct_color_hex("#4c566a99", CT_RGB(76, 86, 106));
-    cfg->tabbar_bg = ct_color_hex("#0b0d10", CT_RGB(11, 13, 16));
-    cfg->border = ct_color_hex("#2e3440", CT_RGB(46, 52, 64));
-    cfg->border_active = ct_color_hex("#88c0d0", CT_RGB(136, 192, 208));
+    cfg->bg = dtm_color_hex("#101317e6", DTM_RGB(16, 19, 23));
+    cfg->fg = dtm_color_hex("#d8dee9", DTM_RGB(216, 222, 233));
+    cfg->cursor = dtm_color_hex("#88c0d0", DTM_RGB(136, 192, 208));
+    cfg->selection = dtm_color_hex("#4c566a99", DTM_RGB(76, 86, 106));
+    cfg->tabbar_bg = dtm_color_hex("#0b0d10", DTM_RGB(11, 13, 16));
+    cfg->border = dtm_color_hex("#2e3440", DTM_RGB(46, 52, 64));
+    cfg->border_active = dtm_color_hex("#88c0d0", DTM_RGB(136, 192, 208));
 
-    static const CtColor nord[16] = {
+    static const DtmColor nord[16] = {
         {0x3b, 0x42, 0x52, 0xff}, {0xbf, 0x61, 0x6a, 0xff},
         {0xa3, 0xbe, 0x8c, 0xff}, {0xeb, 0xcb, 0x8b, 0xff},
         {0x81, 0xa1, 0xc1, 0xff}, {0xb4, 0x8e, 0xad, 0xff},
@@ -277,14 +277,14 @@ void ct_config_defaults(CtConfig *cfg)
              "themes/vscode-light-theme.json");
     cfg->theme_dark = true;
     cfg->min_contrast = 4.5f;
-    ct_theme_default_dark(&cfg->theme);
+    dtm_theme_default_dark(&cfg->theme);
 
-    cfg->nkeybinds = CT_ARRAY_LEN(k_default_keybinds);
+    cfg->nkeybinds = DTM_ARRAY_LEN(k_default_keybinds);
     cfg->keybinds = calloc((size_t)cfg->nkeybinds, sizeof *cfg->keybinds);
     if (cfg->keybinds)
         memcpy(cfg->keybinds, k_default_keybinds,
                sizeof k_default_keybinds);
-    cfg->ntty_keybinds = CT_ARRAY_LEN(k_default_tty_keybinds);
+    cfg->ntty_keybinds = DTM_ARRAY_LEN(k_default_tty_keybinds);
     cfg->tty_keybinds =
         calloc((size_t)cfg->ntty_keybinds, sizeof *cfg->tty_keybinds);
     if (cfg->tty_keybinds)
@@ -292,7 +292,7 @@ void ct_config_defaults(CtConfig *cfg)
                sizeof k_default_tty_keybinds);
 }
 
-void ct_config_free(CtConfig *cfg)
+void dtm_config_free(DtmConfig *cfg)
 {
     free(cfg->keybinds);
     cfg->keybinds = NULL;
@@ -325,10 +325,10 @@ static int js_align(const cJSON *o, const char *k, int def)
     const char *v = js_str(o, k, NULL);
     if (!v)
         return def;
-    if (strcasecmp(v, "left") == 0) return CT_ALIGN_LEFT;
+    if (strcasecmp(v, "left") == 0) return DTM_ALIGN_LEFT;
     if (strcasecmp(v, "center") == 0 ||
-        strcasecmp(v, "centre") == 0) return CT_ALIGN_CENTER;
-    if (strcasecmp(v, "right") == 0) return CT_ALIGN_RIGHT;
+        strcasecmp(v, "centre") == 0) return DTM_ALIGN_CENTER;
+    if (strcasecmp(v, "right") == 0) return DTM_ALIGN_RIGHT;
     return def;
 }
 
@@ -358,13 +358,13 @@ static int js_weight(const cJSON *o, const char *k, int def)
     return def;
 }
 
-static CtColor js_color(const cJSON *o, const char *k, CtColor def)
+static DtmColor js_color(const cJSON *o, const char *k, DtmColor def)
 {
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(o, k);
-    return cJSON_IsString(v) ? ct_color_hex(v->valuestring, def) : def;
+    return cJSON_IsString(v) ? dtm_color_hex(v->valuestring, def) : def;
 }
 
-static void apply_json(CtConfig *cfg, const cJSON *root)
+static void apply_json(DtmConfig *cfg, const cJSON *root)
 {
     const char *s;
     const cJSON *sec;
@@ -459,7 +459,7 @@ static void apply_json(CtConfig *cfg, const cJSON *root)
             js_bool(sec, "show_status_bar", cfg->show_status_bar);
         cfg->show_view_names =
             js_bool(sec, "show_view_names", cfg->show_view_names);
-        cfg->view_name_align = (CtAlign)js_align(
+        cfg->view_name_align = (DtmAlign)js_align(
             sec, "view_name_align", cfg->view_name_align);
         cfg->status_animation =
             js_bool(sec, "status_animation", cfg->status_animation);
@@ -507,7 +507,7 @@ static void apply_json(CtConfig *cfg, const cJSON *root)
             for (int i = 0; i < n && i < 16; i++) {
                 const cJSON *e = cJSON_GetArrayItem(pal, i);
                 if (cJSON_IsString(e))
-                    cfg->palette[i] = ct_color_hex(e->valuestring, cfg->palette[i]);
+                    cfg->palette[i] = dtm_color_hex(e->valuestring, cfg->palette[i]);
             }
         }
     }
@@ -571,32 +571,32 @@ static void apply_json(CtConfig *cfg, const cJSON *root)
     }
 }
 
-static void clamp_config(CtConfig *cfg)
+static void clamp_config(DtmConfig *cfg)
 {
-    cfg->width = ct_clampi(cfg->width, 320, 16384);
-    cfg->height = ct_clampi(cfg->height, 200, 16384);
-    cfg->opacity = ct_clampf(cfg->opacity, 0.05f, 1.0f);
-    cfg->padding = ct_clampi(cfg->padding, 0, 64);
-    cfg->gap = ct_clampi(cfg->gap, 0, 32);
-    cfg->border_width = ct_clampi(cfg->border_width, 0, 8);
-    cfg->tab_bar_height = ct_clampi(cfg->tab_bar_height, 0, 80);
-    cfg->tab_width = ct_clampi(cfg->tab_width, 120, 480);
-    cfg->status_bar_height = ct_clampi(cfg->status_bar_height, 0, 60);
-    cfg->font_size = ct_clampi(cfg->font_size, 6, 72);
-    cfg->font_weight = ct_clampi(cfg->font_weight, 100, 900);
-    cfg->line_height = ct_clampf(cfg->line_height, 0.8f, 3.0f);
-    cfg->ui_font_size = ct_clampi(cfg->ui_font_size, 6, 48);
-    cfg->ui_font_weight = ct_clampi(cfg->ui_font_weight, 100, 900);
+    cfg->width = dtm_clampi(cfg->width, 320, 16384);
+    cfg->height = dtm_clampi(cfg->height, 200, 16384);
+    cfg->opacity = dtm_clampf(cfg->opacity, 0.05f, 1.0f);
+    cfg->padding = dtm_clampi(cfg->padding, 0, 64);
+    cfg->gap = dtm_clampi(cfg->gap, 0, 32);
+    cfg->border_width = dtm_clampi(cfg->border_width, 0, 8);
+    cfg->tab_bar_height = dtm_clampi(cfg->tab_bar_height, 0, 80);
+    cfg->tab_width = dtm_clampi(cfg->tab_width, 120, 480);
+    cfg->status_bar_height = dtm_clampi(cfg->status_bar_height, 0, 60);
+    cfg->font_size = dtm_clampi(cfg->font_size, 6, 72);
+    cfg->font_weight = dtm_clampi(cfg->font_weight, 100, 900);
+    cfg->line_height = dtm_clampf(cfg->line_height, 0.8f, 3.0f);
+    cfg->ui_font_size = dtm_clampi(cfg->ui_font_size, 6, 48);
+    cfg->ui_font_weight = dtm_clampi(cfg->ui_font_weight, 100, 900);
     cfg->ui_font_line_height =
-        ct_clampf(cfg->ui_font_line_height, 0.8f, 3.0f);
-    cfg->scrollback = ct_clampi(cfg->scrollback, 0, 200000);
-    cfg->glow = ct_clampf(cfg->glow, 0.0f, 1.0f);
-    cfg->glow_radius = ct_clampf(cfg->glow_radius, 0.0f, 32.0f);
-    cfg->cursor_blink_rate = ct_clampf(cfg->cursor_blink_rate, 0.05f, 5.0f);
-    cfg->min_contrast = ct_clampf(cfg->min_contrast, 1.0f, 21.0f);
-    cfg->display_scale = ct_clampf(cfg->display_scale, 0.5f, 4.0f);
-    cfg->view_name_align = (CtAlign)ct_clampi(cfg->view_name_align,
-                                               CT_ALIGN_LEFT, CT_ALIGN_RIGHT);
+        dtm_clampf(cfg->ui_font_line_height, 0.8f, 3.0f);
+    cfg->scrollback = dtm_clampi(cfg->scrollback, 0, 200000);
+    cfg->glow = dtm_clampf(cfg->glow, 0.0f, 1.0f);
+    cfg->glow_radius = dtm_clampf(cfg->glow_radius, 0.0f, 32.0f);
+    cfg->cursor_blink_rate = dtm_clampf(cfg->cursor_blink_rate, 0.05f, 5.0f);
+    cfg->min_contrast = dtm_clampf(cfg->min_contrast, 1.0f, 21.0f);
+    cfg->display_scale = dtm_clampf(cfg->display_scale, 0.5f, 4.0f);
+    cfg->view_name_align = (DtmAlign)dtm_clampi(cfg->view_name_align,
+                                               DTM_ALIGN_LEFT, DTM_ALIGN_RIGHT);
 }
 
 static char *read_file(const char *path, size_t *out_len)
@@ -643,7 +643,7 @@ static void json_error_location(const char *text, const char *pos,
     }
 }
 
-static bool parse_file(CtConfig *cfg, const char *path, char *err, size_t errsz)
+static bool parse_file(DtmConfig *cfg, const char *path, char *err, size_t errsz)
 {
     size_t len = 0;
     char *text = read_file(path, &len);
@@ -689,38 +689,38 @@ static bool find_default_path(char *buf, size_t n)
     const char *env;
     struct stat st;
 
-    env = getenv("CTERM_CONFIG");
+    env = getenv("DTM_CONFIG");
     if (env && *env && stat(env, &st) == 0) {
         copy_str(buf, n, env);
         return true;
     }
     env = getenv("XDG_CONFIG_HOME");
     if (env && *env) {
-        snprintf(buf, n, "%s/cterm/cterm.json", env);
+        snprintf(buf, n, "%s/dtm/dtm.json", env);
         if (stat(buf, &st) == 0)
             return true;
     }
     env = getenv("HOME");
     if (env && *env) {
-        snprintf(buf, n, "%s/.config/cterm/cterm.json", env);
+        snprintf(buf, n, "%s/.config/dtm/dtm.json", env);
         if (stat(buf, &st) == 0)
             return true;
     }
-    copy_str(buf, n, "configs/cterm.json");
+    copy_str(buf, n, "configs/dtm.json");
     if (stat(buf, &st) == 0)
         return true;
-    copy_str(buf, n, "/etc/cterm/cterm.json");
+    copy_str(buf, n, "/etc/dtm/dtm.json");
     if (stat(buf, &st) == 0)
         return true;
     return false;
 }
 
-bool ct_config_load(CtConfig *cfg, const char *path, char *err, size_t errsz)
+bool dtm_config_load(DtmConfig *cfg, const char *path, char *err, size_t errsz)
 {
     if (err && errsz)
         err[0] = '\0';
 
-    ct_config_defaults(cfg);
+    dtm_config_defaults(cfg);
 
     char resolved[PATH_MAX];
     const char *use = path;
@@ -734,10 +734,10 @@ bool ct_config_load(CtConfig *cfg, const char *path, char *err, size_t errsz)
         use = resolved;
     }
 
-    CtConfig tmp;
-    ct_config_defaults(&tmp);
+    DtmConfig tmp;
+    dtm_config_defaults(&tmp);
     if (!parse_file(&tmp, use, err, errsz)) {
-        ct_config_free(&tmp);
+        dtm_config_free(&tmp);
         if (!explicit_path) {
             /* Explicit paths are an error, implicit misses are just warnings. */
             if (err && errsz)
@@ -747,31 +747,31 @@ bool ct_config_load(CtConfig *cfg, const char *path, char *err, size_t errsz)
         return false;
     }
 
-    ct_config_free(cfg);
+    dtm_config_free(cfg);
     *cfg = tmp;
     return true;
 }
 
-bool ct_config_reload(CtConfig *cfg, char *err, size_t errsz)
+bool dtm_config_reload(DtmConfig *cfg, char *err, size_t errsz)
 {
     if (err && errsz)
         err[0] = '\0';
     if (!cfg->source_path[0])
         return false;
 
-    CtConfig tmp;
-    ct_config_defaults(&tmp);
+    DtmConfig tmp;
+    dtm_config_defaults(&tmp);
     if (!parse_file(&tmp, cfg->source_path, err, errsz)) {
-        ct_config_free(&tmp);
+        dtm_config_free(&tmp);
         return false;
     }
 
-    ct_config_free(cfg);
+    dtm_config_free(cfg);
     *cfg = tmp;
     return true;
 }
 
-bool ct_config_changed(const CtConfig *cfg)
+bool dtm_config_changed(const DtmConfig *cfg)
 {
     struct stat st;
     if (!cfg->source_path[0])
@@ -782,12 +782,12 @@ bool ct_config_changed(const CtConfig *cfg)
            (uint64_t)st.st_mtim.tv_nsec != cfg->source_mtime_ns;
 }
 
-void ct_config_reset_fallback(CtConfig *cfg)
+void dtm_config_reset_fallback(DtmConfig *cfg)
 {
     char path[sizeof cfg->source_path];
     copy_str(path, sizeof path, cfg->source_path);
-    ct_config_free(cfg);
-    ct_config_defaults(cfg);
+    dtm_config_free(cfg);
+    dtm_config_defaults(cfg);
     copy_str(cfg->source_path, sizeof cfg->source_path, path);
     struct stat st;
     if (path[0] && stat(path, &st) == 0) {
@@ -822,7 +822,7 @@ static char *json_indent_two_spaces(const char *text)
     return out;
 }
 
-bool ct_config_save_ui(CtConfig *cfg, char *err, size_t errsz)
+bool dtm_config_save_ui(DtmConfig *cfg, char *err, size_t errsz)
 {
     if (err && errsz)
         err[0] = '\0';
@@ -878,8 +878,8 @@ bool ct_config_save_ui(CtConfig *cfg, char *err, size_t errsz)
     cJSON_AddBoolToObject(win, "show_view_names", cfg->show_view_names);
     cJSON_DeleteItemFromObject(win, "view_name_align");
     cJSON_AddStringToObject(win, "view_name_align",
-                            cfg->view_name_align == CT_ALIGN_LEFT ? "left" :
-                            cfg->view_name_align == CT_ALIGN_RIGHT ? "right" :
+                            cfg->view_name_align == DTM_ALIGN_LEFT ? "left" :
+                            cfg->view_name_align == DTM_ALIGN_RIGHT ? "right" :
                             "center");
 
     cJSON *theme = cJSON_GetObjectItemCaseSensitive(root, "theme");
@@ -952,39 +952,39 @@ bool ct_config_save_ui(CtConfig *cfg, char *err, size_t errsz)
     return true;
 }
 
-void ct_config_print(const CtConfig *cfg)
+void dtm_config_print(const DtmConfig *cfg)
 {
-    CT_LOG("config: %s", cfg->source_path[0] ? cfg->source_path : "(defaults)");
-    CT_LOG("backend=%s term=%s size=%dx%d opacity=%.2f scrollback=%d",
+    DTM_LOG("config: %s", cfg->source_path[0] ? cfg->source_path : "(defaults)");
+    DTM_LOG("backend=%s term=%s size=%dx%d opacity=%.2f scrollback=%d",
            cfg->backend, cfg->term, cfg->width, cfg->height,
            cfg->opacity, cfg->scrollback);
-    CT_LOG("display: device=%s connector=%s mode=%s scale=%.2f",
+    DTM_LOG("display: device=%s connector=%s mode=%s scale=%.2f",
            cfg->display_device, cfg->display_connector, cfg->display_mode,
            cfg->display_scale);
-    CT_LOG("font=%s %dpt weight=%d line=%.2f padding=%d gap=%d border=%d tabbar=%d tabw=%d",
+    DTM_LOG("font=%s %dpt weight=%d line=%.2f padding=%d gap=%d border=%d tabbar=%d tabw=%d",
            cfg->font_family, cfg->font_size, cfg->font_weight,
            cfg->line_height, cfg->padding, cfg->gap, cfg->border_width,
            cfg->tab_bar_height, cfg->tab_width);
-    CT_LOG("bars: tabs=%s status=%s names=%s",
+    DTM_LOG("bars: tabs=%s status=%s names=%s",
            cfg->show_tab_bar ? "shown" : "hidden",
            cfg->show_status_bar ? "shown" : "hidden",
            cfg->show_view_names ? "shown" : "hidden");
-    CT_LOG("view names: align=%s", cfg->view_name_align == CT_ALIGN_LEFT
-           ? "left" : cfg->view_name_align == CT_ALIGN_RIGHT ? "right"
+    DTM_LOG("view names: align=%s", cfg->view_name_align == DTM_ALIGN_LEFT
+           ? "left" : cfg->view_name_align == DTM_ALIGN_RIGHT ? "right"
            : "center");
-    CT_LOG("ui_font=%s %dpt weight=%d line=%.2f", cfg->ui_font_family,
+    DTM_LOG("ui_font=%s %dpt weight=%d line=%.2f", cfg->ui_font_family,
            cfg->ui_font_size, cfg->ui_font_weight,
            cfg->ui_font_line_height);
-    CT_LOG("effects: glow=%.2f radius=%.1f blur=%d blink=%d smooth=%d trail=%d",
+    DTM_LOG("effects: glow=%.2f radius=%.1f blur=%d blink=%d smooth=%d trail=%d",
            cfg->glow, cfg->glow_radius, cfg->blur, cfg->cursor_blink,
            cfg->cursor_smooth, cfg->cursor_trail);
-    CT_LOG("theme: %s (dark=%s light=%s) min_contrast=%.1f",
+    DTM_LOG("theme: %s (dark=%s light=%s) min_contrast=%.1f",
            cfg->theme_dark ? "dark" : "light", cfg->theme_dark_path,
            cfg->theme_light_path, cfg->min_contrast);
-    CT_LOG("keybindings: %d", cfg->nkeybinds);
+    DTM_LOG("keybindings: %d", cfg->nkeybinds);
 }
 
-CtColor ct_config_palette_color(const CtConfig *cfg, int idx)
+DtmColor dtm_config_palette_color(const DtmConfig *cfg, int idx)
 {
     if (idx < 0)
         idx = 0;
@@ -993,26 +993,26 @@ CtColor ct_config_palette_color(const CtConfig *cfg, int idx)
     if (idx < 232) {
         static const int v[6] = {0, 95, 135, 175, 215, 255};
         int i = idx - 16;
-        return CT_RGB(v[i / 36], v[(i / 6) % 6], v[i % 6]);
+        return DTM_RGB(v[i / 36], v[(i / 6) % 6], v[i % 6]);
     }
     int g = 8 + (idx - 232) * 10;
     if (g > 255)
         g = 255;
-    return CT_RGB(g, g, g);
+    return DTM_RGB(g, g, g);
 }
 
-CtColor ct_config_resolve_color(const CtConfig *cfg, uint32_t color,
-                                CtColor def)
+DtmColor dtm_config_resolve_color(const DtmConfig *cfg, uint32_t color,
+                                DtmColor def)
 {
-    if (color == CT_COLOR_DEFAULT)
+    if (color == DTM_COLOR_DEFAULT)
         return def;
-    if (CT_COLOR_IS_INDEX(color))
-        return ct_config_palette_color(cfg, (int)CT_COLOR_INDEX_OF(color));
-    return CT_RGB(CT_COLOR_R_OF(color), CT_COLOR_G_OF(color),
-                  CT_COLOR_B_OF(color));
+    if (DTM_COLOR_IS_INDEX(color))
+        return dtm_config_palette_color(cfg, (int)DTM_COLOR_INDEX_OF(color));
+    return DTM_RGB(DTM_COLOR_R_OF(color), DTM_COLOR_G_OF(color),
+                  DTM_COLOR_B_OF(color));
 }
 
-static float color_luminance(CtColor c)
+static float color_luminance(DtmColor c)
 {
     float ch[3] = {(float)c.r / 255.0f, (float)c.g / 255.0f,
                    (float)c.b / 255.0f};
@@ -1022,7 +1022,7 @@ static float color_luminance(CtColor c)
     return 0.2126f * ch[0] + 0.7152f * ch[1] + 0.0722f * ch[2];
 }
 
-static float color_contrast(CtColor a, CtColor b)
+static float color_contrast(DtmColor a, DtmColor b)
 {
     float la = color_luminance(a);
     float lb = color_luminance(b);
@@ -1031,7 +1031,7 @@ static float color_contrast(CtColor a, CtColor b)
     return (hi + 0.05f) / (lo + 0.05f);
 }
 
-static CtColor contrast_fix(CtColor fg, CtColor bg, float target)
+static DtmColor contrast_fix(DtmColor fg, DtmColor bg, float target)
 {
     if (target <= 1.0f || color_contrast(fg, bg) >= target)
         return fg;
@@ -1040,7 +1040,7 @@ static CtColor contrast_fix(CtColor fg, CtColor bg, float target)
     for (int i = 0; i < 20; i++) {
         int mid = (lo + hi) / 2;
         float t = (float)mid / 1000.0f;
-        CtColor c = fg;
+        DtmColor c = fg;
         if (light_bg) {
             c.r = (uint8_t)lroundf((float)fg.r * (1.0f - t));
             c.g = (uint8_t)lroundf((float)fg.g * (1.0f - t));
@@ -1056,7 +1056,7 @@ static CtColor contrast_fix(CtColor fg, CtColor bg, float target)
             lo = mid + 1;
     }
     float t = (float)hi / 1000.0f;
-    CtColor c = fg;
+    DtmColor c = fg;
     if (light_bg) {
         c.r = (uint8_t)lroundf((float)fg.r * (1.0f - t));
         c.g = (uint8_t)lroundf((float)fg.g * (1.0f - t));
@@ -1069,7 +1069,7 @@ static CtColor contrast_fix(CtColor fg, CtColor bg, float target)
     return c;
 }
 
-void ct_config_apply_theme(CtConfig *cfg, const CtTheme *theme, bool dark)
+void dtm_config_apply_theme(DtmConfig *cfg, const DtmTheme *theme, bool dark)
 {
     if (!cfg || !theme)
         return;
@@ -1087,7 +1087,7 @@ void ct_config_apply_theme(CtConfig *cfg, const CtTheme *theme, bool dark)
     cfg->border_active = theme->border_active;
 
     if (!dark) {
-        CtColor bg = cfg->bg;
+        DtmColor bg = cfg->bg;
         bg.a = 255;
         cfg->fg = contrast_fix(cfg->fg, bg, cfg->min_contrast);
         for (int i = 0; i < 16; i++)

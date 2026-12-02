@@ -1,14 +1,14 @@
-#include "cterm/pane.h"
+#include "dtm/pane.h"
 
 #include <png.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 typedef struct {
-    CtViewHost *host;
+    DtmViewHost *host;
     uint8_t *rgba;
     int w, h;
     uint64_t tag;
-    CtRect content;
+    DtmRect content;
     float zoom;
     float panx, pany;
     bool dragging;
@@ -77,11 +77,11 @@ static void iv_clamp(ImageView *v)
     float maxy = (v->content.h + dh) * 0.5f;
     if (maxx < 20.0f) maxx = 20.0f;
     if (maxy < 20.0f) maxy = 20.0f;
-    v->panx = ct_clampf(v->panx, -maxx, maxx);
-    v->pany = ct_clampf(v->pany, -maxy, maxy);
+    v->panx = dtm_clampf(v->panx, -maxx, maxx);
+    v->pany = dtm_clampf(v->pany, -maxy, maxy);
 }
 
-static void iv_destroy(CtPaneView *view)
+static void iv_destroy(DtmPaneView *view)
 {
     ImageView *v = view->impl;
     if (!v)
@@ -91,7 +91,7 @@ static void iv_destroy(CtPaneView *view)
     free(view);
 }
 
-static void iv_layout(CtPaneView *view, CtRect content, int cell_w,
+static void iv_layout(DtmPaneView *view, DtmRect content, int cell_w,
                       int cell_h)
 {
     ImageView *v = view->impl;
@@ -101,8 +101,8 @@ static void iv_layout(CtPaneView *view, CtRect content, int cell_w,
     iv_clamp(v);
 }
 
-static void draw_placeholder(ImageView *v, CtScene *scene,
-                             const CtConfig *cfg, const char *text)
+static void draw_placeholder(ImageView *v, DtmScene *scene,
+                             const DtmConfig *cfg, const char *text)
 {
     if (v->cell_w <= 0 || v->cell_h <= 0)
         return;
@@ -110,35 +110,35 @@ static void draw_placeholder(ImageView *v, CtScene *scene,
     float width = (float)(len * v->cell_w);
     float x = v->content.x + (v->content.w - width) * 0.5f;
     float y = v->content.y + (v->content.h - (float)v->cell_h) * 0.5f;
-    CtColor col = ct_color_alpha(cfg->fg, 0.45f);
+    DtmColor col = dtm_color_alpha(cfg->fg, 0.45f);
     for (int i = 0; i < len; i++)
         if (text[i] != ' ')
-            ct_scene_glyph(scene,
-                           (CtRect){x + (float)(i * v->cell_w), y,
+            dtm_scene_glyph(scene,
+                           (DtmRect){x + (float)(i * v->cell_w), y,
                                     (float)v->cell_w, (float)v->cell_h},
                            (uint8_t)text[i], col, false, false, 0.0f, NULL);
 }
 
-static void iv_render(CtPaneView *view, CtScene *scene, const CtConfig *cfg,
+static void iv_render(DtmPaneView *view, DtmScene *scene, const DtmConfig *cfg,
                       bool focused)
 {
     (void)focused;
     ImageView *v = view->impl;
-    ct_scene_clip(scene, v->content);
-    ct_scene_rect(scene, v->content, ct_color_alpha(cfg->tabbar_bg, 0.65f));
+    dtm_scene_clip(scene, v->content);
+    dtm_scene_rect(scene, v->content, dtm_color_alpha(cfg->tabbar_bg, 0.65f));
     float x, y, dw, dh;
     iv_geometry(v, &x, &y, &dw, &dh);
     if (v->rgba && dw > 0.0f && dh > 0.0f) {
-        ct_scene_image(scene, (CtRect){x, y, dw, dh}, v->rgba, v->w, v->h,
+        dtm_scene_image(scene, (DtmRect){x, y, dw, dh}, v->rgba, v->w, v->h,
                        v->tag);
     } else {
         draw_placeholder(v, scene, cfg, "picture");
     }
-    ct_scene_clip(scene, (CtRect){0.0f, 0.0f, (float)scene->width,
+    dtm_scene_clip(scene, (DtmRect){0.0f, 0.0f, (float)scene->width,
                                   (float)scene->height});
 }
 
-static bool iv_key(CtPaneView *view, uint32_t keysym, uint8_t mods,
+static bool iv_key(DtmPaneView *view, uint32_t keysym, uint8_t mods,
                    bool pressed, bool repeat)
 {
     (void)mods;
@@ -150,12 +150,12 @@ static bool iv_key(CtPaneView *view, uint32_t keysym, uint8_t mods,
     case XKB_KEY_plus:
     case XKB_KEY_equal:
     case XKB_KEY_KP_Add:
-        v->zoom = ct_clampf(v->zoom * 1.15f, 0.1f, 20.0f);
+        v->zoom = dtm_clampf(v->zoom * 1.15f, 0.1f, 20.0f);
         iv_clamp(v);
         break;
     case XKB_KEY_minus:
     case XKB_KEY_KP_Subtract:
-        v->zoom = ct_clampf(v->zoom / 1.15f, 0.1f, 20.0f);
+        v->zoom = dtm_clampf(v->zoom / 1.15f, 0.1f, 20.0f);
         iv_clamp(v);
         break;
     case XKB_KEY_0:
@@ -175,33 +175,33 @@ static bool iv_key(CtPaneView *view, uint32_t keysym, uint8_t mods,
     return true;
 }
 
-static void iv_text(CtPaneView *view, const char *utf8)
+static void iv_text(DtmPaneView *view, const char *utf8)
 {
     (void)view;
     (void)utf8;
 }
 
-static void iv_paste(CtPaneView *view, const char *utf8)
+static void iv_paste(DtmPaneView *view, const char *utf8)
 {
     (void)view;
     (void)utf8;
 }
 
-static void iv_mouse(CtPaneView *view, CtMouseAction action, int button,
+static void iv_mouse(DtmPaneView *view, DtmMouseAction action, int button,
                      int x, int y, uint8_t mods, int clicks)
 {
     (void)mods;
     (void)clicks;
     ImageView *v = view->impl;
-    if (button != 1 && action != CT_MOUSE_MOVE)
+    if (button != 1 && action != DTM_MOUSE_MOVE)
         return;
-    if (action == CT_MOUSE_PRESS) {
+    if (action == DTM_MOUSE_PRESS) {
         v->dragging = true;
         v->last_x = x;
         v->last_y = y;
-    } else if (action == CT_MOUSE_RELEASE) {
+    } else if (action == DTM_MOUSE_RELEASE) {
         v->dragging = false;
-    } else if (action == CT_MOUSE_MOVE && v->dragging) {
+    } else if (action == DTM_MOUSE_MOVE && v->dragging) {
         v->panx += (float)(x - v->last_x);
         v->pany += (float)(y - v->last_y);
         v->last_x = x;
@@ -212,19 +212,19 @@ static void iv_mouse(CtPaneView *view, CtMouseAction action, int button,
     }
 }
 
-static void iv_scroll(CtPaneView *view, int lines, int x, int y)
+static void iv_scroll(DtmPaneView *view, int lines, int x, int y)
 {
     (void)x;
     (void)y;
     ImageView *v = view->impl;
     float factor = lines > 0 ? 1.12f : 0.89f;
-    v->zoom = ct_clampf(v->zoom * factor, 0.1f, 20.0f);
+    v->zoom = dtm_clampf(v->zoom * factor, 0.1f, 20.0f);
     iv_clamp(v);
     if (v->host->redraw)
         v->host->redraw(v->host->user);
 }
 
-static bool iv_cursor_info(CtPaneView *view, int *row, int *col, int *style,
+static bool iv_cursor_info(DtmPaneView *view, int *row, int *col, int *style,
                            bool *visible)
 {
     (void)view;
@@ -235,41 +235,41 @@ static bool iv_cursor_info(CtPaneView *view, int *row, int *col, int *style,
     return false;
 }
 
-static char *iv_selection(CtPaneView *view)
+static char *iv_selection(DtmPaneView *view)
 {
     (void)view;
     return NULL;
 }
 
-static const char *iv_title(CtPaneView *view)
+static const char *iv_title(DtmPaneView *view)
 {
     ImageView *v = view->impl;
     return v->title;
 }
 
-static int iv_fd(CtPaneView *view)
+static int iv_fd(DtmPaneView *view)
 {
     (void)view;
     return -1;
 }
 
-static void iv_pump(CtPaneView *view)
+static void iv_pump(DtmPaneView *view)
 {
     (void)view;
 }
 
-static void iv_flush(CtPaneView *view)
+static void iv_flush(DtmPaneView *view)
 {
     (void)view;
 }
 
-static bool iv_dead(CtPaneView *view)
+static bool iv_dead(DtmPaneView *view)
 {
     (void)view;
     return false;
 }
 
-static const CtViewVtbl k_picture_vtbl = {
+static const DtmViewVtbl k_picture_vtbl = {
     .type = "picture",
     .destroy = iv_destroy,
     .layout = iv_layout,
@@ -288,12 +288,12 @@ static const CtViewVtbl k_picture_vtbl = {
     .dead = iv_dead,
 };
 
-CtPaneView *ct_view_picture_new(CtViewHost *host, const char *arg,
-                                const CtConfig *cfg, char *err, size_t errsz)
+DtmPaneView *dtm_view_picture_new(DtmViewHost *host, const char *arg,
+                                const DtmConfig *cfg, char *err, size_t errsz)
 {
     (void)cfg;
     ImageView *v = calloc(1, sizeof *v);
-    CtPaneView *view = calloc(1, sizeof *view);
+    DtmPaneView *view = calloc(1, sizeof *view);
     if (!v || !view) {
         free(v);
         free(view);

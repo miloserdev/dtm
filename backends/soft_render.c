@@ -21,7 +21,7 @@ static inline uint32_t blend_rgb(uint32_t dst, uint8_t r, uint8_t g, uint8_t b,
 
 static int clip_x0, clip_y0, clip_x1, clip_y1;
 
-static void set_clip(CtSoftRenderer *r, int x0, int y0, int x1, int y1)
+static void set_clip(DtmSoftRenderer *r, int x0, int y0, int x1, int y1)
 {
     if (x0 < 0) x0 = 0;
     if (y0 < 0) y0 = 0;
@@ -33,7 +33,7 @@ static void set_clip(CtSoftRenderer *r, int x0, int y0, int x1, int y1)
     clip_y1 = y1;
 }
 
-static void fill_rect(CtSoftRenderer *r, CtRect rc, CtColor c)
+static void fill_rect(DtmSoftRenderer *r, DtmRect rc, DtmColor c)
 {
     if (c.a == 0)
         return;
@@ -61,12 +61,12 @@ static void fill_rect(CtSoftRenderer *r, CtRect rc, CtColor c)
     }
 }
 
-static void draw_glyph(CtSoftRenderer *r, CtFont *font, const CtFontMetrics *m, CtRect rc,
-                       uint32_t cp, CtColor color, bool bold, bool italic)
+static void draw_glyph(DtmSoftRenderer *r, DtmFont *font, const DtmFontMetrics *m, DtmRect rc,
+                       uint32_t cp, DtmColor color, bool bold, bool italic)
 {
     if (!font)
         return;
-    const CtGlyph *g = ct_font_glyph(font, cp, bold, italic);
+    const DtmGlyph *g = dtm_font_glyph(font, cp, bold, italic);
     if (!g || !g->bitmap || g->w <= 0 || g->h <= 0)
         return;
     int gx = (int)floorf(rc.x + (rc.w - (float)g->advance) * 0.5f +
@@ -91,7 +91,7 @@ static void draw_glyph(CtSoftRenderer *r, CtFont *font, const CtFontMetrics *m, 
     }
 }
 
-static void draw_image(CtSoftRenderer *r, const CtDrawCmd *c)
+static void draw_image(DtmSoftRenderer *r, const DtmDrawCmd *c)
 {
     if (!c->rgba || c->img_w <= 0 || c->img_h <= 0 ||
         c->rect.w < 1.0f || c->rect.h < 1.0f)
@@ -126,7 +126,7 @@ static void draw_image(CtSoftRenderer *r, const CtDrawCmd *c)
     }
 }
 
-void ct_soft_render(CtSoftRenderer *r, CtFont *font, const CtScene *scene)
+void dtm_soft_render(DtmSoftRenderer *r, DtmFont *font, const DtmScene *scene)
 {
     uint8_t ca = scene->clear.a;
     uint32_t base = ((uint32_t)(scene->clear.r * ca / 255) << 16) |
@@ -139,25 +139,25 @@ void ct_soft_render(CtSoftRenderer *r, CtFont *font, const CtScene *scene)
     set_clip(r, 0, 0, r->w, r->h);
 
     for (int i = 0; i < scene->len; i++) {
-        const CtDrawCmd *c = &scene->cmds[i];
+        const DtmDrawCmd *c = &scene->cmds[i];
         switch (c->type) {
-        case CT_DRAW_CLIP:
+        case DTM_DRAW_CLIP:
             set_clip(r, (int)floorf(c->rect.x), (int)floorf(c->rect.y),
                      (int)ceilf(c->rect.x + c->rect.w),
                      (int)ceilf(c->rect.y + c->rect.h));
             break;
-        case CT_DRAW_RECT:
+        case DTM_DRAW_RECT:
             fill_rect(r, c->rect, c->color);
             break;
-        case CT_DRAW_GLYPH: {
-            CtFont *gf = c->font ? (CtFont *)c->font : font;
-            const CtFontMetrics *m = gf ? ct_font_metrics(gf) : NULL;
+        case DTM_DRAW_GLYPH: {
+            DtmFont *gf = c->font ? (DtmFont *)c->font : font;
+            const DtmFontMetrics *m = gf ? dtm_font_metrics(gf) : NULL;
             if (m)
                 draw_glyph(r, gf, m, c->rect, c->cp, c->color,
                            c->bold, c->italic);
             break;
         }
-        case CT_DRAW_IMAGE:
+        case DTM_DRAW_IMAGE:
             draw_image(r, c);
             break;
         }

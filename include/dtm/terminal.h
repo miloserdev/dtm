@@ -1,24 +1,24 @@
-#ifndef CTERM_TERMINAL_H
-#define CTERM_TERMINAL_H
+#ifndef DTM_TERMINAL_H
+#define DTM_TERMINAL_H
 
-#include "cterm/grid.h"
-#include "cterm/vt.h"
-#include "cterm/input.h"
+#include "dtm/grid.h"
+#include "dtm/vt.h"
+#include "dtm/input.h"
 
 typedef struct {
     void *user;
     void (*title)(void *user, const char *title);
     void (*bell)(void *user);
     void (*write)(void *user, const char *data, size_t len);
-} CtTermCallbacks;
+} DtmTermCallbacks;
 
-typedef struct CtTerminal {
-    CtGrid main;
-    CtGrid alt;
-    CtGrid *grid;
+typedef struct DtmTerminal {
+    DtmGrid main;
+    DtmGrid alt;
+    DtmGrid *grid;
 
-    CtVt vt;
-    CtTermCallbacks cb;
+    DtmVt vt;
+    DtmTermCallbacks cb;
     void *cb_user;
 
     int rows, cols;
@@ -58,32 +58,32 @@ typedef struct CtTerminal {
     int ntabstops;
 
     char title[256];
-} CtTerminal;
+} DtmTerminal;
 
-bool ct_term_init(CtTerminal *t, int rows, int cols, int scrollback,
-                  CtTermCallbacks cb, void *cb_user);
-void ct_term_free(CtTerminal *t);
-void ct_term_feed(CtTerminal *t, const uint8_t *data, size_t n);
-bool ct_term_resize(CtTerminal *t, int rows, int cols);
+bool dtm_term_init(DtmTerminal *t, int rows, int cols, int scrollback,
+                  DtmTermCallbacks cb, void *cb_user);
+void dtm_term_free(DtmTerminal *t);
+void dtm_term_feed(DtmTerminal *t, const uint8_t *data, size_t n);
+bool dtm_term_resize(DtmTerminal *t, int rows, int cols);
 
-void ct_term_scroll_view(CtTerminal *t, int delta);
-void ct_term_scroll_to(CtTerminal *t, int offset);
-void ct_term_scroll_top(CtTerminal *t);
-void ct_term_scroll_bottom(CtTerminal *t);
+void dtm_term_scroll_view(DtmTerminal *t, int delta);
+void dtm_term_scroll_to(DtmTerminal *t, int offset);
+void dtm_term_scroll_top(DtmTerminal *t);
+void dtm_term_scroll_bottom(DtmTerminal *t);
 
-CtLine *ct_term_line(CtTerminal *t, int row);
-bool ct_term_cursor_on(const CtTerminal *t);
-int ct_term_history(const CtTerminal *t);
+DtmLine *dtm_term_line(DtmTerminal *t, int row);
+bool dtm_term_cursor_on(const DtmTerminal *t);
+int dtm_term_history(const DtmTerminal *t);
 
-size_t ct_term_encode_key(CtTerminal *t, uint32_t keysym, uint8_t mods,
+size_t dtm_term_encode_key(DtmTerminal *t, uint32_t keysym, uint8_t mods,
                           char *out, size_t cap);
-size_t ct_term_encode_mouse(CtTerminal *t, int button, int col, int row,
+size_t dtm_term_encode_mouse(DtmTerminal *t, int button, int col, int row,
                             bool press, bool motion, uint8_t mods,
                             char *out, size_t cap);
 
 /* Extract UTF-8 text from absolute logical rows (relative to the bottom,
  * negative = scrollback). Columns are inclusive, trailing spaces trimmed.
  * Returns a malloc'ed string or NULL. */
-char *ct_term_text_range(CtTerminal *t, int row0, int col0, int row1, int col1);
+char *dtm_term_text_range(DtmTerminal *t, int row0, int col0, int row1, int col1);
 
 #endif

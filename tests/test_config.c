@@ -1,4 +1,4 @@
-#include "cterm/config.h"
+#include "dtm/config.h"
 
 #include <unistd.h>
 
@@ -12,7 +12,7 @@ static int failures;
         }                                                                  \
     } while (0)
 
-static const CtKeybind *find_bind(const CtConfig *cfg, const char *mode,
+static const DtmKeybind *find_bind(const DtmConfig *cfg, const char *mode,
                                   const char *key)
 {
     for (int i = 0; i < cfg->nkeybinds; i++) {
@@ -25,11 +25,11 @@ static const CtKeybind *find_bind(const CtConfig *cfg, const char *mode,
 
 int main(int argc, char **argv)
 {
-    const char *path = argc > 1 ? argv[1] : "configs/cterm.json";
-    CtConfig cfg;
+    const char *path = argc > 1 ? argv[1] : "configs/dtm.json";
+    DtmConfig cfg;
     char err[256] = {0};
 
-    CHECK(ct_config_load(&cfg, path, err, sizeof err));
+    CHECK(dtm_config_load(&cfg, path, err, sizeof err));
     CHECK(err[0] == '\0');
     CHECK(strcmp(cfg.backend, "auto") == 0);
     CHECK(strcmp(cfg.font_family, "UnifontExMono") == 0);
@@ -48,7 +48,7 @@ int main(int argc, char **argv)
     CHECK(cfg.bg.a == 0xe6);
     CHECK(cfg.nkeybinds >= 60);
 
-    const CtKeybind *kb = find_bind(&cfg, "normal", "ctrl+shift+t");
+    const DtmKeybind *kb = find_bind(&cfg, "normal", "ctrl+shift+t");
     CHECK(kb && strcmp(kb->action, "tab.new") == 0);
     kb = find_bind(&cfg, "pane", "n");
     CHECK(kb && strcmp(kb->action, "pane.split_horizontal") == 0);
@@ -59,26 +59,26 @@ int main(int argc, char **argv)
     kb = find_bind(&cfg, "scroll", "g");
     CHECK(kb && strcmp(kb->action, "scroll.top") == 0);
 
-    CHECK(!ct_config_changed(&cfg));
+    CHECK(!dtm_config_changed(&cfg));
 
-    CHECK(ct_config_reload(&cfg, err, sizeof err));
+    CHECK(dtm_config_reload(&cfg, err, sizeof err));
     CHECK(err[0] == '\0');
     CHECK(cfg.nkeybinds >= 60);
 
-    ct_config_free(&cfg);
+    dtm_config_free(&cfg);
 
     /* Explicit missing path fails but leaves a usable default config. */
     memset(&cfg, 0, sizeof cfg);
     err[0] = '\0';
-    CHECK(!ct_config_load(&cfg, "/nonexistent/cterm.json", err, sizeof err));
+    CHECK(!dtm_config_load(&cfg, "/nonexistent/dtm.json", err, sizeof err));
     CHECK(err[0] != '\0');
     CHECK(strcmp(cfg.backend, "auto") == 0);
     CHECK(cfg.font_size == 14);
-    ct_config_free(&cfg);
+    dtm_config_free(&cfg);
 
     /* Live reload must rebuild from defaults, not from the previous values. */
     {
-        char tmp[] = "/tmp/cterm-config-reload-XXXXXX";
+        char tmp[] = "/tmp/dtm-config-reload-XXXXXX";
         int fd = mkstemp(tmp);
         CHECK(fd >= 0);
         if (fd >= 0) {
@@ -86,47 +86,47 @@ int main(int argc, char **argv)
             fprintf(f, "{\"backend\":\"auto\",\"keybindings\":["
                        "{\"key\":\"ctrl+alt+y\",\"action\":\"quit\"}]}");
             fclose(f);
-            CtConfig rc;
+            DtmConfig rc;
             err[0] = '\0';
-            CHECK(ct_config_load(&rc, tmp, err, sizeof err));
+            CHECK(dtm_config_load(&rc, tmp, err, sizeof err));
             CHECK(find_bind(&rc, "normal", "ctrl+alt+y") != NULL);
             usleep(2000);
             f = fopen(tmp, "w");
             fprintf(f, "{\"backend\":\"auto\"}");
             fclose(f);
-            CHECK(ct_config_reload(&rc, err, sizeof err));
+            CHECK(dtm_config_reload(&rc, err, sizeof err));
             CHECK(find_bind(&rc, "normal", "ctrl+alt+y") == NULL);
             CHECK(strcmp(rc.font_family, "DejaVu Sans Mono") == 0);
             CHECK(find_bind(&rc, "normal", "ctrl+shift+t") != NULL);
-            ct_config_free(&rc);
+            dtm_config_free(&rc);
             unlink(tmp);
         }
     }
 
     /* UI save must persist visibility and the active theme. */
     {
-        char tmp[] = "/tmp/cterm-config-save-XXXXXX";
+        char tmp[] = "/tmp/dtm-config-save-XXXXXX";
         int fd = mkstemp(tmp);
         CHECK(fd >= 0);
         if (fd >= 0) {
             FILE *f = fdopen(fd, "w");
             fprintf(f, "{\"backend\":\"auto\"}");
             fclose(f);
-            CtConfig sc;
+            DtmConfig sc;
             err[0] = '\0';
-            CHECK(ct_config_load(&sc, tmp, err, sizeof err));
+            CHECK(dtm_config_load(&sc, tmp, err, sizeof err));
             sc.show_tab_bar = false;
             sc.show_status_bar = false;
             sc.show_view_names = false;
-            sc.view_name_align = CT_ALIGN_RIGHT;
+            sc.view_name_align = DTM_ALIGN_RIGHT;
             sc.theme_dark = false;
-            CHECK(ct_config_save_ui(&sc, err, sizeof err));
+            CHECK(dtm_config_save_ui(&sc, err, sizeof err));
             err[0] = '\0';
-            CHECK(ct_config_reload(&sc, err, sizeof err));
+            CHECK(dtm_config_reload(&sc, err, sizeof err));
             CHECK(!sc.show_tab_bar && !sc.show_status_bar &&
                   !sc.show_view_names && !sc.theme_dark);
-            CHECK(sc.view_name_align == CT_ALIGN_RIGHT);
-            ct_config_free(&sc);
+            CHECK(sc.view_name_align == DTM_ALIGN_RIGHT);
+            dtm_config_free(&sc);
             unlink(tmp);
         }
     }

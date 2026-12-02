@@ -1,4 +1,4 @@
-#include "cterm/scene.h"
+#include "dtm/scene.h"
 #include "soft_render.h"
 
 static int failures;
@@ -11,7 +11,7 @@ static int failures;
         }                                                                  \
     } while (0)
 
-static uint32_t px(CtSoftRenderer *r, int x, int y)
+static uint32_t px(DtmSoftRenderer *r, int x, int y)
 {
     return r->canvas[(size_t)y * (size_t)r->w + (size_t)x];
 }
@@ -19,36 +19,36 @@ static uint32_t px(CtSoftRenderer *r, int x, int y)
 int main(void)
 {
     const int W = 64, H = 32;
-    CtScene sc;
-    ct_scene_init(&sc);
-    ct_scene_reset(&sc, W, H, (CtColor){0x10, 0x20, 0x30, 0xff});
+    DtmScene sc;
+    dtm_scene_init(&sc);
+    dtm_scene_reset(&sc, W, H, (DtmColor){0x10, 0x20, 0x30, 0xff});
 
     /* opaque rect over the clear color */
-    ct_scene_rect(&sc, (CtRect){4.0f, 4.0f, 20.0f, 10.0f},
-                  (CtColor){0xff, 0x00, 0x00, 0xff});
+    dtm_scene_rect(&sc, (DtmRect){4.0f, 4.0f, 20.0f, 10.0f},
+                  (DtmColor){0xff, 0x00, 0x00, 0xff});
 
     /* clipped rect: only the part inside the clip must be drawn */
-    ct_scene_clip(&sc, (CtRect){0.0f, 0.0f, 16.0f, (float)H});
-    ct_scene_rect(&sc, (CtRect){0.0f, 0.0f, 32.0f, 8.0f},
-                  (CtColor){0x00, 0xff, 0x00, 0xff});
-    ct_scene_clip(&sc, (CtRect){0.0f, 0.0f, (float)W, (float)H});
+    dtm_scene_clip(&sc, (DtmRect){0.0f, 0.0f, 16.0f, (float)H});
+    dtm_scene_rect(&sc, (DtmRect){0.0f, 0.0f, 32.0f, 8.0f},
+                  (DtmColor){0x00, 0xff, 0x00, 0xff});
+    dtm_scene_clip(&sc, (DtmRect){0.0f, 0.0f, (float)W, (float)H});
 
     /* alpha-blended rect over the clear color */
-    ct_scene_rect(&sc, (CtRect){40.0f, 20.0f, 8.0f, 4.0f},
-                  (CtColor){0xff, 0x00, 0x00, 0x80});
+    dtm_scene_rect(&sc, (DtmRect){40.0f, 20.0f, 8.0f, 4.0f},
+                  (DtmColor){0xff, 0x00, 0x00, 0x80});
 
     /* image draw */
     static const uint8_t img[4] = {0x00, 0x00, 0xff, 0xff};
-    ct_scene_image(&sc, (CtRect){50.0f, 4.0f, 4.0f, 4.0f}, img, 1, 1, 1);
+    dtm_scene_image(&sc, (DtmRect){50.0f, 4.0f, 4.0f, 4.0f}, img, 1, 1, 1);
 
-    CtSoftRenderer r;
+    DtmSoftRenderer r;
     memset(&r, 0, sizeof r);
     r.canvas = malloc((size_t)W * (size_t)H * sizeof *r.canvas);
     r.w = W;
     r.h = H;
     CHECK(r.canvas != NULL);
 
-    ct_soft_render(&r, NULL, &sc);
+    dtm_soft_render(&r, NULL, &sc);
 
     /* green rect (drawn after red) covers rows 0..7 inside the clip */
     CHECK(px(&r, 0, 0) == 0x00ff00);
@@ -63,7 +63,7 @@ int main(void)
     CHECK(px(&r, 63, 31) == 0x102030);
 
     free(r.canvas);
-    ct_scene_free(&sc);
+    dtm_scene_free(&sc);
 
     if (failures) {
         fprintf(stderr, "%d test(s) failed\n", failures);

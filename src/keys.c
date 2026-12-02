@@ -1,4 +1,4 @@
-#include "cterm/keys.h"
+#include "dtm/keys.h"
 
 #include <strings.h>
 #include <xkbcommon/xkbcommon.h>
@@ -55,7 +55,7 @@ static uint32_t normalize_key(uint32_t sym)
 
 static uint32_t parse_key_name(const char *name)
 {
-    for (size_t i = 0; i < CT_ARRAY_LEN(k_synonyms); i++) {
+    for (size_t i = 0; i < DTM_ARRAY_LEN(k_synonyms); i++) {
         if (strcasecmp(name, k_synonyms[i].name) == 0)
             return k_synonyms[i].sym;
     }
@@ -78,15 +78,15 @@ static bool parse_binding(const char *spec, uint32_t *key, uint8_t *mods,
     for (char *tok = strtok_r(buf, "+", &save); tok;
          tok = strtok_r(NULL, "+", &save)) {
         if (strcasecmp(tok, "ctrl") == 0 || strcasecmp(tok, "control") == 0)
-            *mods |= CT_MOD_CTRL;
+            *mods |= DTM_MOD_CTRL;
         else if (strcasecmp(tok, "shift") == 0)
-            *mods |= CT_MOD_SHIFT;
+            *mods |= DTM_MOD_SHIFT;
         else if (strcasecmp(tok, "alt") == 0 || strcasecmp(tok, "meta") == 0 ||
                  strcasecmp(tok, "option") == 0)
-            *mods |= CT_MOD_ALT;
+            *mods |= DTM_MOD_ALT;
         else if (strcasecmp(tok, "super") == 0 || strcasecmp(tok, "logo") == 0 ||
                  strcasecmp(tok, "win") == 0 || strcasecmp(tok, "cmd") == 0)
-            *mods |= CT_MOD_SUPER;
+            *mods |= DTM_MOD_SUPER;
         else
             snprintf(keytok, sizeof keytok, "%s", tok);
     }
@@ -104,7 +104,7 @@ static bool parse_binding(const char *spec, uint32_t *key, uint8_t *mods,
     return true;
 }
 
-void ct_keys_init(CtKeys *keys, const CtConfig *cfg, bool tty)
+void dtm_keys_init(DtmKeys *keys, const DtmConfig *cfg, bool tty)
 {
     memset(keys, 0, sizeof *keys);
     int total = cfg->nkeybinds;
@@ -117,26 +117,26 @@ void ct_keys_init(CtKeys *keys, const CtConfig *cfg, bool tty)
         return;
 
     for (int pass = 0; pass < 2; pass++) {
-      const CtKeybind *arr = pass == 0 ? cfg->keybinds : cfg->tty_keybinds;
+      const DtmKeybind *arr = pass == 0 ? cfg->keybinds : cfg->tty_keybinds;
       int count = pass == 0 ? cfg->nkeybinds : (tty ? cfg->ntty_keybinds : 0);
       for (int i = 0; i < count; i++) {
-        const CtKeybind *src = &arr[i];
+        const DtmKeybind *src = &arr[i];
         uint32_t key;
         uint8_t mods;
         char err[128];
         if (!parse_binding(src->key, &key, &mods, err, sizeof err)) {
-            CT_WARN("%s", err);
+            DTM_WARN("%s", err);
             continue;
         }
-        CtAction action;
-        if (!ct_action_parse(src->action, &action)) {
-            CT_WARN("keybinding '%s': unknown action '%s'", src->key,
+        DtmAction action;
+        if (!dtm_action_parse(src->action, &action)) {
+            DTM_WARN("keybinding '%s': unknown action '%s'", src->key,
                     src->action);
             continue;
         }
-        CtMode mode = ct_mode_from_name(src->mode[0] ? src->mode : "normal",
-                                        CT_MODE_NORMAL);
-        CtBinding *b = &keys->items[keys->len++];
+        DtmMode mode = dtm_mode_from_name(src->mode[0] ? src->mode : "normal",
+                                        DTM_MODE_NORMAL);
+        DtmBinding *b = &keys->items[keys->len++];
         b->key = key;
         b->mods = mods;
         b->mode = mode;
@@ -150,22 +150,22 @@ void ct_keys_init(CtKeys *keys, const CtConfig *cfg, bool tty)
     }
 }
 
-void ct_keys_free(CtKeys *keys)
+void dtm_keys_free(DtmKeys *keys)
 {
     free(keys->items);
     keys->items = NULL;
     keys->len = 0;
 }
 
-bool ct_keys_action(const CtKeys *keys, CtMode mode, uint32_t keysym,
-                    uint8_t mods, CtAction *out)
+bool dtm_keys_action(const DtmKeys *keys, DtmMode mode, uint32_t keysym,
+                    uint8_t mods, DtmAction *out)
 {
     if (!out || keysym == 0)
         return false;
     uint32_t key = normalize_key(keysym);
-    uint8_t m = mods & (CT_MOD_SHIFT | CT_MOD_CTRL | CT_MOD_ALT | CT_MOD_SUPER);
+    uint8_t m = mods & (DTM_MOD_SHIFT | DTM_MOD_CTRL | DTM_MOD_ALT | DTM_MOD_SUPER);
     for (int i = keys->len - 1; i >= 0; i--) {
-        const CtBinding *b = &keys->items[i];
+        const DtmBinding *b = &keys->items[i];
         if (b->key == key && b->mods == m && b->mode == mode) {
             *out = b->action;
             return true;
@@ -174,13 +174,13 @@ bool ct_keys_action(const CtKeys *keys, CtMode mode, uint32_t keysym,
     return false;
 }
 
-const char *ct_keys_key_for_action(const CtKeys *keys, CtMode mode,
+const char *dtm_keys_key_for_action(const DtmKeys *keys, DtmMode mode,
                                    const char *action)
 {
     if (!action || !*action)
         return NULL;
     for (int i = 0; i < keys->len; i++) {
-        const CtBinding *b = &keys->items[i];
+        const DtmBinding *b = &keys->items[i];
         if (b->mode == mode && strcmp(b->action_text, action) == 0)
             return b->key_str;
     }

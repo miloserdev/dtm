@@ -14,7 +14,7 @@
 
 #define INPUT_QUEUE_CAP 1024
 
-struct CtLinuxInput {
+struct DtmLinuxInput {
     struct udev *udev;
     struct libinput *li;
     int fd;
@@ -41,7 +41,7 @@ struct CtLinuxInput {
     char repeat_text[64];
     uint64_t repeat_next_ms;
 
-    CtInputEvent q[INPUT_QUEUE_CAP];
+    DtmInputEvent q[INPUT_QUEUE_CAP];
     int qh, qt, qc;
 };
 
@@ -63,22 +63,22 @@ static const struct libinput_interface input_interface = {
     .close_restricted = close_restricted,
 };
 
-static void qpush(CtLinuxInput *in, const CtInputEvent *ev)
+static void qpush(DtmLinuxInput *in, const DtmInputEvent *ev)
 {
     /* Coalesce mouse motion: a fast pointer must not push anything else
      * (notably key release) out of the queue. */
-    if (ev->type == CT_INPUT_MOUSE_MOVE && in->qc > 0) {
+    if (ev->type == DTM_INPUT_MOUSE_MOVE && in->qc > 0) {
         int last = (in->qt + INPUT_QUEUE_CAP - 1) % INPUT_QUEUE_CAP;
-        if (in->q[last].type == CT_INPUT_MOUSE_MOVE) {
+        if (in->q[last].type == DTM_INPUT_MOUSE_MOVE) {
             in->q[last] = *ev;
             return;
         }
     }
     if (in->qc >= INPUT_QUEUE_CAP) {
         /* Full: dropping motion is harmless, dropping keys desyncs state. */
-        if (ev->type == CT_INPUT_MOUSE_MOVE)
+        if (ev->type == DTM_INPUT_MOUSE_MOVE)
             return;
-        CT_WARN("input: queue overflow, dropping event type %d",
+        DTM_WARN("input: queue overflow, dropping event type %d",
                 (int)ev->type);
         return;
     }
@@ -87,7 +87,7 @@ static void qpush(CtLinuxInput *in, const CtInputEvent *ev)
     in->qc++;
 }
 
-static int qpop(CtLinuxInput *in, CtInputEvent *out)
+static int qpop(DtmLinuxInput *in, DtmInputEvent *out)
 {
     if (in->qc <= 0)
         return 0;
@@ -97,29 +97,29 @@ static int qpop(CtLinuxInput *in, CtInputEvent *out)
     return 1;
 }
 
-static bool mod_active(CtLinuxInput *in, xkb_mod_index_t idx)
+static bool mod_active(DtmLinuxInput *in, xkb_mod_index_t idx)
 {
     return idx != XKB_MOD_INVALID &&
            xkb_state_mod_index_is_active(in->xkb_state, idx,
                                          XKB_STATE_MODS_EFFECTIVE) > 0;
 }
 
-static uint8_t current_mods(CtLinuxInput *in)
+static uint8_t current_mods(DtmLinuxInput *in)
 {
     uint8_t m = 0;
-    if (mod_active(in, in->mod_shift)) m |= CT_MOD_SHIFT;
-    if (mod_active(in, in->mod_ctrl)) m |= CT_MOD_CTRL;
-    if (mod_active(in, in->mod_alt)) m |= CT_MOD_ALT;
-    if (mod_active(in, in->mod_super)) m |= CT_MOD_SUPER;
+    if (mod_active(in, in->mod_shift)) m |= DTM_MOD_SHIFT;
+    if (mod_active(in, in->mod_ctrl)) m |= DTM_MOD_CTRL;
+    if (mod_active(in, in->mod_alt)) m |= DTM_MOD_ALT;
+    if (mod_active(in, in->mod_super)) m |= DTM_MOD_SUPER;
     return m;
 }
 
-static void queue_key(CtLinuxInput *in, uint32_t sym, uint8_t mods,
+static void queue_key(DtmLinuxInput *in, uint32_t sym, uint8_t mods,
                       bool pressed, bool repeat)
 {
-    CtInputEvent ev;
+    DtmInputEvent ev;
     memset(&ev, 0, sizeof ev);
-    ev.type = CT_INPUT_KEY;
+    ev.type = DTM_INPUT_KEY;
     ev.key = sym;
     ev.mods = mods;
     ev.pressed = pressed;
@@ -127,21 +127,21 @@ static void queue_key(CtLinuxInput *in, uint32_t sym, uint8_t mods,
     qpush(in, &ev);
 }
 
-static void queue_text(CtLinuxInput *in, const char *text)
+static void queue_text(DtmLinuxInput *in, const char *text)
 {
     if (!text || !*text)
         return;
-    CtInputEvent ev;
+    DtmInputEvent ev;
     memset(&ev, 0, sizeof ev);
-    ev.type = CT_INPUT_TEXT;
+    ev.type = DTM_INPUT_TEXT;
     snprintf(ev.text, sizeof ev.text, "%s", text);
     qpush(in, &ev);
 }
 
-static void queue_pointer(CtLinuxInput *in, CtInputType type, int button,
+static void queue_pointer(DtmLinuxInput *in, DtmInputType type, int button,
                           bool pressed, int clicks, float wx, float wy)
 {
-    CtInputEvent ev;
+    DtmInputEvent ev;
     memset(&ev, 0, sizeof ev);
     ev.type = type;
     ev.x = in->mx;
@@ -164,11 +164,11 @@ static int mouse_button(uint32_t button)
     }
 }
 
-static void update_repeat(CtLinuxInput *in)
+static void update_repeat(DtmLinuxInput *in)
 {
     if (!in->repeat_active)
         return;
-    uint64_t now = ct_now_ms();
+    uint64_t now = dtm_now_ms();
     if (now < in->repeat_next_ms)
         return;
     queue_key(in, in->repeat_sym, in->repeat_mods, true, true);
@@ -177,23 +177,23 @@ static void update_repeat(CtLinuxInput *in)
     in->repeat_next_ms = now + 33;
 }
 
-static void touch_pointer(CtLinuxInput *in, struct libinput_event *lev,
-                          CtInputType type)
+static void touch_pointer(DtmLinuxInput *in, struct libinput_event *lev,
+                          DtmInputType type)
 {
     if (in->width <= 0 || in->height <= 0)
         return;
     struct libinput_event_touch *te = libinput_event_get_touch_event(lev);
     int x = (int)libinput_event_touch_get_x_transformed(te, (double)in->width);
     int y = (int)libinput_event_touch_get_y_transformed(te, (double)in->height);
-    in->mx = ct_clampi(x, 0, in->width - 1);
-    in->my = ct_clampi(y, 0, in->height - 1);
-    if (type == CT_INPUT_MOUSE_BUTTON)
+    in->mx = dtm_clampi(x, 0, in->width - 1);
+    in->my = dtm_clampi(y, 0, in->height - 1);
+    if (type == DTM_INPUT_MOUSE_BUTTON)
         queue_pointer(in, type, 1, true, 1, 0, 0);
     else
-        queue_pointer(in, CT_INPUT_MOUSE_MOVE, 0, false, 0, 0, 0);
+        queue_pointer(in, DTM_INPUT_MOUSE_MOVE, 0, false, 0, 0, 0);
 }
 
-static void handle_keyboard(CtLinuxInput *in, struct libinput_event *lev)
+static void handle_keyboard(DtmLinuxInput *in, struct libinput_event *lev)
 {
     if (!in->xkb_state)
         return;
@@ -221,7 +221,7 @@ static void handle_keyboard(CtLinuxInput *in, struct libinput_event *lev)
     }
 
     char utf[64] = {0};
-    if (!(mods & (CT_MOD_CTRL | CT_MOD_ALT | CT_MOD_SUPER)))
+    if (!(mods & (DTM_MOD_CTRL | DTM_MOD_ALT | DTM_MOD_SUPER)))
         xkb_state_key_get_utf8(in->xkb_state, (xkb_keycode_t)kc, utf,
                                sizeof utf);
     if (utf[0] && (unsigned char)utf[0] >= 0x20)
@@ -240,20 +240,20 @@ static void handle_keyboard(CtLinuxInput *in, struct libinput_event *lev)
     in->repeat_text[0] = '\0';
     if (utf[0] && (unsigned char)utf[0] >= 0x20)
         snprintf(in->repeat_text, sizeof in->repeat_text, "%s", utf);
-    in->repeat_next_ms = ct_now_ms() + 500;
+    in->repeat_next_ms = dtm_now_ms() + 500;
 }
 
-static void handle_pointer(CtLinuxInput *in, struct libinput_event *lev)
+static void handle_pointer(DtmLinuxInput *in, struct libinput_event *lev)
 {
     enum libinput_event_type t = libinput_event_get_type(lev);
     struct libinput_event_pointer *pe = libinput_event_get_pointer_event(lev);
     if (t == LIBINPUT_EVENT_POINTER_MOTION) {
         in->mx += (int)lroundf(libinput_event_pointer_get_dx(pe));
         in->my += (int)lroundf(libinput_event_pointer_get_dy(pe));
-        in->mx = ct_clampi(in->mx, 0, in->width > 0 ? in->width - 1 : 0);
-        in->my = ct_clampi(in->my, 0, in->height > 0 ? in->height - 1 : 0);
+        in->mx = dtm_clampi(in->mx, 0, in->width > 0 ? in->width - 1 : 0);
+        in->my = dtm_clampi(in->my, 0, in->height > 0 ? in->height - 1 : 0);
         in->have_pointer = true;
-        queue_pointer(in, CT_INPUT_MOUSE_MOVE, 0, false, 0, 0, 0);
+        queue_pointer(in, DTM_INPUT_MOUSE_MOVE, 0, false, 0, 0, 0);
         return;
     }
     if (t == LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE) {
@@ -264,7 +264,7 @@ static void handle_pointer(CtLinuxInput *in, struct libinput_event *lev)
                 pe, (double)in->height);
         }
         in->have_pointer = true;
-        queue_pointer(in, CT_INPUT_MOUSE_MOVE, 0, false, 0, 0, 0);
+        queue_pointer(in, DTM_INPUT_MOUSE_MOVE, 0, false, 0, 0, 0);
         return;
     }
     if (t == LIBINPUT_EVENT_POINTER_BUTTON) {
@@ -275,7 +275,7 @@ static void handle_pointer(CtLinuxInput *in, struct libinput_event *lev)
         if (!btn)
             return;
         if (pressed) {
-            uint64_t now = ct_now_ms();
+            uint64_t now = dtm_now_ms();
             if (now - in->last_click_ms < 400 &&
                 abs(in->mx - in->last_click_x) < 8 &&
                 abs(in->my - in->last_click_y) < 8 &&
@@ -289,7 +289,7 @@ static void handle_pointer(CtLinuxInput *in, struct libinput_event *lev)
             in->last_click_button = btn;
         }
         in->have_pointer = true;
-        queue_pointer(in, CT_INPUT_MOUSE_BUTTON, btn, pressed,
+        queue_pointer(in, DTM_INPUT_MOUSE_BUTTON, btn, pressed,
                       in->click_count, 0, 0);
         return;
     }
@@ -313,11 +313,11 @@ static void handle_pointer(CtLinuxInput *in, struct libinput_event *lev)
             wx = disc ? (float)disc : (float)(v / 15.0);
         }
         if (wy != 0.0f || wx != 0.0f)
-            queue_pointer(in, CT_INPUT_MOUSE_WHEEL, 0, false, 0, wx, wy);
+            queue_pointer(in, DTM_INPUT_MOUSE_WHEEL, 0, false, 0, wx, wy);
     }
 }
 
-static void configure_device(CtLinuxInput *in, struct libinput_device *dev)
+static void configure_device(DtmLinuxInput *in, struct libinput_device *dev)
 {
     (void)in;
     if (libinput_device_has_capability(dev, LIBINPUT_DEVICE_CAP_POINTER) &&
@@ -329,7 +329,7 @@ static void configure_device(CtLinuxInput *in, struct libinput_device *dev)
     }
 }
 
-static void handle_event(CtLinuxInput *in, struct libinput_event *lev)
+static void handle_event(DtmLinuxInput *in, struct libinput_event *lev)
 {
     enum libinput_event_type t = libinput_event_get_type(lev);
     switch (t) {
@@ -359,13 +359,13 @@ static void handle_event(CtLinuxInput *in, struct libinput_event *lev)
         if (!in->touch_active) {
             in->touch_active = true;
             in->touch_slot = libinput_event_touch_get_slot(te);
-            touch_pointer(in, lev, CT_INPUT_MOUSE_BUTTON);
+            touch_pointer(in, lev, DTM_INPUT_MOUSE_BUTTON);
         }
         break;
     }
     case LIBINPUT_EVENT_TOUCH_MOTION:
         if (in->touch_active)
-            touch_pointer(in, lev, CT_INPUT_MOUSE_MOVE);
+            touch_pointer(in, lev, DTM_INPUT_MOUSE_MOVE);
         break;
     case LIBINPUT_EVENT_TOUCH_UP:
     case LIBINPUT_EVENT_TOUCH_CANCEL: {
@@ -374,7 +374,7 @@ static void handle_event(CtLinuxInput *in, struct libinput_event *lev)
             break;
         if (in->touch_active) {
             in->touch_active = false;
-            queue_pointer(in, CT_INPUT_MOUSE_BUTTON, 1, false, 1, 0, 0);
+            queue_pointer(in, DTM_INPUT_MOUSE_BUTTON, 1, false, 1, 0, 0);
         }
         break;
     }
@@ -383,7 +383,7 @@ static void handle_event(CtLinuxInput *in, struct libinput_event *lev)
     }
 }
 
-static void dispatch_events(CtLinuxInput *in)
+static void dispatch_events(DtmLinuxInput *in)
 {
     libinput_dispatch(in->li);
     struct libinput_event *lev;
@@ -393,10 +393,10 @@ static void dispatch_events(CtLinuxInput *in)
     }
 }
 
-CtLinuxInput *ct_linux_input_create(int width, int height,
+DtmLinuxInput *dtm_linux_input_create(int width, int height,
                                     char *err, size_t errsz)
 {
-    CtLinuxInput *in = calloc(1, sizeof *in);
+    DtmLinuxInput *in = calloc(1, sizeof *in);
     if (!in) {
         snprintf(err, errsz, "out of memory");
         return NULL;
@@ -410,18 +410,18 @@ CtLinuxInput *ct_linux_input_create(int width, int height,
     in->udev = udev_new();
     if (!in->udev) {
         snprintf(err, errsz, "cannot initialize udev");
-        ct_linux_input_destroy(in);
+        dtm_linux_input_destroy(in);
         return NULL;
     }
     in->li = libinput_udev_create_context(&input_interface, in, in->udev);
     if (!in->li) {
         snprintf(err, errsz, "cannot initialize libinput");
-        ct_linux_input_destroy(in);
+        dtm_linux_input_destroy(in);
         return NULL;
     }
     if (libinput_udev_assign_seat(in->li, "seat0") != 0) {
         snprintf(err, errsz, "cannot assign libinput seat seat0");
-        ct_linux_input_destroy(in);
+        dtm_linux_input_destroy(in);
         return NULL;
     }
     in->fd = libinput_get_fd(in->li);
@@ -433,7 +433,7 @@ CtLinuxInput *ct_linux_input_create(int width, int height,
     if (in->xkb_keymap)
         in->xkb_state = xkb_state_new(in->xkb_keymap);
     if (!in->xkb_state)
-        CT_WARN("input: XKB keymap unavailable, keyboard text disabled");
+        DTM_WARN("input: XKB keymap unavailable, keyboard text disabled");
     else {
         in->mod_shift = xkb_keymap_mod_get_index(in->xkb_keymap,
                                                  XKB_MOD_NAME_SHIFT);
@@ -450,14 +450,14 @@ CtLinuxInput *ct_linux_input_create(int width, int height,
         snprintf(err, errsz,
                  "libinput found no input devices; add the user to the "
                  "'input' group or grant uaccess");
-        ct_linux_input_destroy(in);
+        dtm_linux_input_destroy(in);
         return NULL;
     }
-    CT_LOG("input: libinput seat0, %d device(s)", in->device_count);
+    DTM_LOG("input: libinput seat0, %d device(s)", in->device_count);
     return in;
 }
 
-void ct_linux_input_destroy(CtLinuxInput *in)
+void dtm_linux_input_destroy(DtmLinuxInput *in)
 {
     if (!in)
         return;
@@ -474,43 +474,43 @@ void ct_linux_input_destroy(CtLinuxInput *in)
     free(in);
 }
 
-void ct_linux_input_set_size(CtLinuxInput *in, int width, int height)
+void dtm_linux_input_set_size(DtmLinuxInput *in, int width, int height)
 {
     if (!in)
         return;
     in->width = width > 0 ? width : 1;
     in->height = height > 0 ? height : 1;
-    in->mx = ct_clampi(in->mx, 0, in->width - 1);
-    in->my = ct_clampi(in->my, 0, in->height - 1);
+    in->mx = dtm_clampi(in->mx, 0, in->width - 1);
+    in->my = dtm_clampi(in->my, 0, in->height - 1);
 }
 
-int ct_linux_input_fd(const CtLinuxInput *in)
+int dtm_linux_input_fd(const DtmLinuxInput *in)
 {
     return in ? in->fd : -1;
 }
 
-int ct_linux_input_device_count(const CtLinuxInput *in)
+int dtm_linux_input_device_count(const DtmLinuxInput *in)
 {
     return in ? in->device_count : 0;
 }
 
-void ct_linux_input_tick(CtLinuxInput *in)
+void dtm_linux_input_tick(DtmLinuxInput *in)
 {
     if (in)
         update_repeat(in);
 }
 
-int ct_linux_input_timeout(CtLinuxInput *in, int timeout_ms)
+int dtm_linux_input_timeout(DtmLinuxInput *in, int timeout_ms)
 {
     if (!in || !in->repeat_active)
         return timeout_ms;
-    int64_t d = (int64_t)in->repeat_next_ms - (int64_t)ct_now_ms();
+    int64_t d = (int64_t)in->repeat_next_ms - (int64_t)dtm_now_ms();
     if (d < 0)
         d = 0;
     return d < timeout_ms ? (int)d : timeout_ms;
 }
 
-void ct_linux_input_dispatch(CtLinuxInput *in)
+void dtm_linux_input_dispatch(DtmLinuxInput *in)
 {
     if (!in || in->fd < 0)
         return;
@@ -519,7 +519,7 @@ void ct_linux_input_dispatch(CtLinuxInput *in)
         dispatch_events(in);
 }
 
-void ct_linux_input_wait(CtLinuxInput *in, int timeout_ms)
+void dtm_linux_input_wait(DtmLinuxInput *in, int timeout_ms)
 {
     if (!in)
         return;
@@ -528,19 +528,19 @@ void ct_linux_input_wait(CtLinuxInput *in, int timeout_ms)
      * pointer events must never be delayed behind queued repeats. */
     if (in->fd >= 0) {
         struct pollfd p = {.fd = in->fd, .events = POLLIN, .revents = 0};
-        int wait_ms = ct_linux_input_timeout(in, timeout_ms);
+        int wait_ms = dtm_linux_input_timeout(in, timeout_ms);
         int r = poll(&p, 1, wait_ms);
         if (r > 0)
             dispatch_events(in);
         else if (r < 0 && errno != EINTR)
-            CT_WARN("input: poll failed: %s", strerror(errno));
+            DTM_WARN("input: poll failed: %s", strerror(errno));
     } else if (timeout_ms > 0) {
         poll(NULL, 0, timeout_ms);
     }
     update_repeat(in);
 }
 
-int ct_linux_input_poll(CtLinuxInput *in, CtInputEvent *out, int max)
+int dtm_linux_input_poll(DtmLinuxInput *in, DtmInputEvent *out, int max)
 {
     if (!in)
         return 0;
@@ -550,7 +550,7 @@ int ct_linux_input_poll(CtLinuxInput *in, CtInputEvent *out, int max)
     return n;
 }
 
-bool ct_linux_input_pointer(const CtLinuxInput *in, int *x, int *y)
+bool dtm_linux_input_pointer(const DtmLinuxInput *in, int *x, int *y)
 {
     if (!in)
         return false;
@@ -559,7 +559,7 @@ bool ct_linux_input_pointer(const CtLinuxInput *in, int *x, int *y)
     return in->have_pointer;
 }
 
-int ct_linux_console_graphics_enter(void)
+int dtm_linux_console_graphics_enter(void)
 {
     int fd = open("/dev/tty", O_RDWR | O_CLOEXEC);
     if (fd < 0)
@@ -578,7 +578,7 @@ int ct_linux_console_graphics_enter(void)
     return fd | ((mode & 0xffff) << 16);
 }
 
-void ct_linux_console_graphics_leave(int handle)
+void dtm_linux_console_graphics_leave(int handle)
 {
     if (handle < 0)
         return;

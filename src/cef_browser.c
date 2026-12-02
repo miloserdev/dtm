@@ -1,9 +1,9 @@
-#include "cterm/cef_browser.h"
-#include "cterm/input.h"
-#include "cterm/keymap.h"
-#include "cterm/pane.h"
+#include "dtm/cef_browser.h"
+#include "dtm/input.h"
+#include "dtm/keymap.h"
+#include "dtm/pane.h"
 
-#ifdef CTERM_HAVE_CEF
+#ifdef DTM_HAVE_CEF
 
 #include "include/cef_api_versions.h"
 #define CEF_API_VERSION CEF_API_VERSION_999999
@@ -62,7 +62,7 @@ static fn_create_browser p_create;
 static bool cef_ok;
 static char cef_lib_path[700];
 static char cef_res_path[700];
-static const CtConfig *g_cef_cfg;
+static const DtmConfig *g_cef_cfg;
 static int g_argc;
 static char **g_argv;
 static pthread_t g_cef_thread;
@@ -89,8 +89,8 @@ static int cef_log_severity_cfg(void)
 /* 0xAARRGGBB for CEF */
 static uint32_t cef_bg_color_cfg(void)
 {
-    CtColor c = ct_color_hex(g_cef_cfg ? g_cef_cfg->cef_background : NULL,
-                             CT_RGB(255, 255, 255));
+    DtmColor c = dtm_color_hex(g_cef_cfg ? g_cef_cfg->cef_background : NULL,
+                             DTM_RGB(255, 255, 255));
     return ((uint32_t)c.a << 24) | ((uint32_t)c.r << 16) |
            ((uint32_t)c.g << 8) | (uint32_t)c.b;
 }
@@ -104,31 +104,31 @@ typedef struct { cef_app_t app; atomic_int rc; } MyApp;
 typedef struct {
     cef_client_t client;
     atomic_int rc;
-    struct CtCefBrowser *b;
+    struct DtmCefBrowser *b;
 } MyClient;
 typedef struct {
     cef_render_handler_t rh;
     atomic_int rc;
-    struct CtCefBrowser *b;
+    struct DtmCefBrowser *b;
 } MyRH;
 typedef struct {
     cef_display_handler_t dh;
     atomic_int rc;
-    struct CtCefBrowser *b;
+    struct DtmCefBrowser *b;
 } MyDH;
 typedef struct {
     cef_life_span_handler_t lh;
     atomic_int rc;
-    struct CtCefBrowser *b;
+    struct DtmCefBrowser *b;
 } MyLH;
 typedef struct {
     cef_load_handler_t loh;
     atomic_int rc;
-    struct CtCefBrowser *b;
+    struct DtmCefBrowser *b;
 } MyLOH;
 
-struct CtCefBrowser {
-    CtBrowserCallbacks cb;
+struct DtmCefBrowser {
+    DtmBrowserCallbacks cb;
     void *user;
     cef_browser_t *browser;
     MyClient *client;
@@ -141,7 +141,7 @@ struct CtCefBrowser {
     bool closing;
     bool created;
     bool client_closed;
-    struct CtCefBrowser *next;
+    struct DtmCefBrowser *next;
 
     /* bridge: CEF callbacks run on CEF's UI thread, the app drains on the
      * main thread */
@@ -231,15 +231,15 @@ static bool cef_resolve_paths(char *err, size_t errsz)
     char root[700] = {0}, lib[700] = {0}, res[700] = {0};
     const char *env;
 
-    if ((env = getenv("CTERM_CEF_ROOT")) && *env)
+    if ((env = getenv("DTM_CEF_ROOT")) && *env)
         snprintf(root, sizeof root, "%.680s", env);
     else if (g_cef_cfg && g_cef_cfg->cef_root[0])
         snprintf(root, sizeof root, "%.680s", g_cef_cfg->cef_root);
-    if ((env = getenv("CTERM_CEF_LIBRARY")) && *env)
+    if ((env = getenv("DTM_CEF_LIBRARY")) && *env)
         snprintf(lib, sizeof lib, "%.680s", env);
     else if (g_cef_cfg && g_cef_cfg->cef_library[0])
         snprintf(lib, sizeof lib, "%.680s", g_cef_cfg->cef_library);
-    if ((env = getenv("CTERM_CEF_RESOURCES")) && *env)
+    if ((env = getenv("DTM_CEF_RESOURCES")) && *env)
         snprintf(res, sizeof res, "%.680s", env);
     else if (g_cef_cfg && g_cef_cfg->cef_resources[0])
         snprintf(res, sizeof res, "%.680s", g_cef_cfg->cef_resources);
@@ -291,14 +291,14 @@ static bool cef_resolve_paths(char *err, size_t errsz)
 
     /* children re-exec this binary: pass the resolved paths via env so they
      * use the same library/resources even without the config file. */
-    setenv("CTERM_CEF_LIBRARY", cef_lib_path, 1);
-    setenv("CTERM_CEF_RESOURCES", cef_res_path, 1);
+    setenv("DTM_CEF_LIBRARY", cef_lib_path, 1);
+    setenv("DTM_CEF_RESOURCES", cef_res_path, 1);
 
     cef_lib = dlopen(cef_lib_path, RTLD_NOW | RTLD_GLOBAL);
     if (!cef_lib) {
         snprintf(err, errsz,
                  "cannot load %s: %s (set cef.library/cef.resources in the "
-                 "config or CTERM_CEF_LIBRARY/CTERM_CEF_RESOURCES/CTERM_CEF_ROOT)",
+                 "config or DTM_CEF_LIBRARY/DTM_CEF_RESOURCES/DTM_CEF_ROOT)",
                  cef_lib_path, dlerror());
         return false;
     }
@@ -363,12 +363,12 @@ static void app_on_before_cmdline(struct _cef_app_t *self,
     }
 }
 
-void ct_cef_set_config(const CtConfig *cfg)
+void dtm_cef_set_config(const DtmConfig *cfg)
 {
     g_cef_cfg = cfg;
 }
 
-int ct_cef_subprocess(int argc, char **argv)
+int dtm_cef_subprocess(int argc, char **argv)
 {
     g_argc = argc;
     g_argv = argv;
@@ -384,7 +384,7 @@ int ct_cef_subprocess(int argc, char **argv)
     /* Minimal child path: the switches are inherited from the parent's
      * command line, so no app handler is needed here. Only dlopen, the API
      * hash lock-in and execute_process run in subprocesses. */
-    const char *lib = getenv("CTERM_CEF_LIBRARY");
+    const char *lib = getenv("DTM_CEF_LIBRARY");
     if (!lib || !*lib)
         lib = "./cef/libcef.so";
     void *h = dlopen(lib, RTLD_NOW | RTLD_GLOBAL);
@@ -418,11 +418,11 @@ int ct_cef_subprocess(int argc, char **argv)
     return rc;
 }
 
-static CtCefBrowser *g_browsers;
+static DtmCefBrowser *g_browsers;
 
 /* CEF lives entirely on g_cef_thread: cef_initialize runs there (making it
  * CEF's UI thread) and the message loop is pumped there. The application's
- * main thread never blocks on CEF, so a hung browser cannot hang cterm. */
+ * main thread never blocks on CEF, so a hung browser cannot hang dtm. */
 static void *cef_thread_main(void *arg)
 {
     (void)arg;
@@ -440,7 +440,7 @@ static void *cef_thread_main(void *arg)
     /* padded zeroed block: the library may use a larger settings layout */
     cef_settings_t *settings = calloc(1, 4096);
     settings->size = sizeof *settings;
-    settings->no_sandbox = getenv("CTERM_CEF_SANDBOX") ? 0 : 1;
+    settings->no_sandbox = getenv("DTM_CEF_SANDBOX") ? 0 : 1;
     settings->windowless_rendering_enabled = 1;
     settings->external_message_pump = 0;
     settings->multi_threaded_message_loop = 0;
@@ -450,7 +450,7 @@ static void *cef_thread_main(void *arg)
     if (g_cef_cfg && g_cef_cfg->cef_cache_path[0])
         snprintf(cache, sizeof cache, "%.680s", g_cef_cfg->cef_cache_path);
     else
-        snprintf(cache, sizeof cache, "/tmp/cterm-cef-%d", (int)getpid());
+        snprintf(cache, sizeof cache, "/tmp/dtm-cef-%d", (int)getpid());
     p_str_conv(cache, strlen(cache), &settings->root_cache_path);
     if (g_cef_cfg && g_cef_cfg->cef_user_agent[0])
         p_str_conv(g_cef_cfg->cef_user_agent,
@@ -464,7 +464,7 @@ static void *cef_thread_main(void *arg)
     int rc = p_initialize(&args.a, settings, &app->app, NULL);
     free(settings);
     if (rc < 0) {
-        CT_WARN("cef: initialize failed (rc %d); see debug.log", rc);
+        DTM_WARN("cef: initialize failed (rc %d); see debug.log", rc);
         pthread_mutex_lock(&g_init_lock);
         g_cef_state = 3;
         pthread_cond_broadcast(&g_init_cond);
@@ -472,7 +472,7 @@ static void *cef_thread_main(void *arg)
         return NULL;
     }
     cef_ok = true;
-    CT_LOG("cef: initialized (lib=%s resources=%s)", cef_lib_path,
+    DTM_LOG("cef: initialized (lib=%s resources=%s)", cef_lib_path,
            cef_res_path);
     pthread_mutex_lock(&g_init_lock);
     g_cef_state = 2;
@@ -483,7 +483,7 @@ static void *cef_thread_main(void *arg)
         p_do_work();
         /* apply pending resizes on the UI thread */
         pthread_mutex_lock(&g_list_lock);
-        for (CtCefBrowser *b = g_browsers; b; b = b->next) {
+        for (DtmCefBrowser *b = g_browsers; b; b = b->next) {
             pthread_mutex_lock(&b->lock);
             cef_browser_t *browser = NULL;
             bool need = false;
@@ -511,7 +511,7 @@ static void *cef_thread_main(void *arg)
     return NULL;
 }
 
-bool ct_cef_init(char *err, size_t errsz)
+bool dtm_cef_init(char *err, size_t errsz)
 {
     if (cef_ok)
         return true;
@@ -547,8 +547,8 @@ bool ct_cef_init(char *err, size_t errsz)
 static bool wait_cef_ready(void)
 {
     pthread_mutex_lock(&g_init_lock);
-    uint64_t deadline = ct_now_ms() + 15000;
-    while (g_cef_state == 1 && ct_now_ms() < deadline) {
+    uint64_t deadline = dtm_now_ms() + 15000;
+    while (g_cef_state == 1 && dtm_now_ms() < deadline) {
         struct timespec ts;
         clock_gettime(CLOCK_REALTIME, &ts);
         ts.tv_nsec += 50 * 1000000L;
@@ -563,7 +563,7 @@ static bool wait_cef_ready(void)
     return state == 2;
 }
 
-void ct_cef_shutdown(void)
+void dtm_cef_shutdown(void)
 {
     if (!cef_ok)
         return;
@@ -575,16 +575,16 @@ void ct_cef_shutdown(void)
         pthread_detach(g_cef_thread);
 }
 
-static CtCefBrowser *g_browsers;
+static DtmCefBrowser *g_browsers;
 
-void ct_cef_pump(void)
+void dtm_cef_pump(void)
 {
     pthread_mutex_lock(&g_list_lock);
-    CtCefBrowser *b = g_browsers;
+    DtmCefBrowser *b = g_browsers;
     while (b) {
         /* Callbacks must run without the list lock: they can spawn new
-         * browsers (ct_cef_spawn takes it) or destroy views. */
-        CtCefBrowser *next = b->next;
+         * browsers (dtm_cef_spawn takes it) or destroy views. */
+        DtmCefBrowser *next = b->next;
         uint8_t *frame = NULL;
         int fw = 0, fh = 0;
         char title[600] = {0}, address[600] = {0}, status[600] = {0};
@@ -668,7 +668,7 @@ static void rh_get_view_rect(struct _cef_render_handler_t *self,
                              cef_rect_t *rect)
 {
     (void)browser;
-    CtCefBrowser *b = ((MyRH *)self)->b;
+    DtmCefBrowser *b = ((MyRH *)self)->b;
     rect->x = 0;
     rect->y = 0;
     rect->width = b->w > 0 ? b->w : 800;
@@ -721,7 +721,7 @@ static void rh_on_paint(struct _cef_render_handler_t *self,
 {
     (void)dirtyRectsCount;
     (void)dirtyRects;
-    CtCefBrowser *b = ((MyRH *)self)->b;
+    DtmCefBrowser *b = ((MyRH *)self)->b;
 
     if (browser)
         browser->base.release(&browser->base);
@@ -749,7 +749,7 @@ static void dh_on_address_change(struct _cef_display_handler_t *self,
                                  struct _cef_frame_t *frame,
                                  const cef_string_t *url)
 {
-    CtCefBrowser *b = ((MyDH *)self)->b;
+    DtmCefBrowser *b = ((MyDH *)self)->b;
     char buf[1024] = {0};
     str16_to_utf8(url, buf, sizeof buf);
     if (frame) {
@@ -773,7 +773,7 @@ static void dh_on_title_change(struct _cef_display_handler_t *self,
                                struct _cef_browser_t *browser,
                                const cef_string_t *title)
 {
-    CtCefBrowser *b = ((MyDH *)self)->b;
+    DtmCefBrowser *b = ((MyDH *)self)->b;
     char buf[1024] = {0};
     str16_to_utf8(title, buf, sizeof buf);
     pthread_mutex_lock(&b->lock);
@@ -789,7 +789,7 @@ static void dh_on_title_change(struct _cef_display_handler_t *self,
 static void lh_on_after_created(struct _cef_life_span_handler_t *self,
                                 struct _cef_browser_t *browser)
 {
-    CtCefBrowser *b = ((MyLH *)self)->b;
+    DtmCefBrowser *b = ((MyLH *)self)->b;
     pthread_mutex_lock(&b->lock);
     if (b->closing) {
         pthread_mutex_unlock(&b->lock);
@@ -815,7 +815,7 @@ static void lh_on_after_created(struct _cef_life_span_handler_t *self,
         host->invalidate(host, PET_VIEW);
     }
     if (url[0])
-        ct_cef_navigate(b, url);
+        dtm_cef_navigate(b, url);
     /* keep CEF's reference: b->browser owns it and it is released in
      * on_before_close */
 }
@@ -823,7 +823,7 @@ static void lh_on_after_created(struct _cef_life_span_handler_t *self,
 static void lh_on_before_close(struct _cef_life_span_handler_t *self,
                                struct _cef_browser_t *browser)
 {
-    CtCefBrowser *b = ((MyLH *)self)->b;
+    DtmCefBrowser *b = ((MyLH *)self)->b;
     b->client_closed = true;
     pthread_mutex_lock(&b->lock);
     b->closing = true;
@@ -858,7 +858,7 @@ static int lh_on_before_popup(struct _cef_life_span_handler_t *self,
     (void)settings;
     (void)extra_info;
     (void)no_javascript_access;
-    CtCefBrowser *b = ((MyLH *)self)->b;
+    DtmCefBrowser *b = ((MyLH *)self)->b;
     /* Never create a separate OS window: cancel and, for real clicks, hand
      * the URL to the app so it can open a pane next to this one. */
     if (user_gesture && (!g_cef_cfg || g_cef_cfg->cef_popup_panes)) {
@@ -877,7 +877,7 @@ static void loh_on_load_error(struct _cef_load_handler_t *self,
                               const cef_string_t *errorText,
                               const cef_string_t *failedUrl)
 {
-    CtCefBrowser *b = ((MyLOH *)self)->b;
+    DtmCefBrowser *b = ((MyLOH *)self)->b;
     char buf[1024] = {0};
     str16_to_utf8(errorText, buf, sizeof buf);
     pthread_mutex_lock(&b->lock);
@@ -934,17 +934,17 @@ static void str_to_cef(const char *s, cef_string_t *out)
         p_str_conv(s, strlen(s), out);
 }
 
-CtCefBrowser *ct_cef_spawn(const char *url, const CtBrowserCallbacks *cb,
+DtmCefBrowser *dtm_cef_spawn(const char *url, const DtmBrowserCallbacks *cb,
                            void *user, char *err, size_t errsz)
 {
-    if (!cef_ok && !ct_cef_init(err, errsz))
+    if (!cef_ok && !dtm_cef_init(err, errsz))
         return NULL;
     if (!wait_cef_ready()) {
         snprintf(err, errsz, "CEF failed to initialize (see log)");
         return NULL;
     }
 
-    CtCefBrowser *b = calloc(1, sizeof *b);
+    DtmCefBrowser *b = calloc(1, sizeof *b);
     if (!b) {
         snprintf(err, errsz, "out of memory");
         return NULL;
@@ -1060,12 +1060,12 @@ CtCefBrowser *ct_cef_spawn(const char *url, const CtBrowserCallbacks *cb,
     return b;
 }
 
-void ct_cef_destroy(CtCefBrowser *b)
+void dtm_cef_destroy(DtmCefBrowser *b)
 {
     if (!b)
         return;
     pthread_mutex_lock(&g_list_lock);
-    for (CtCefBrowser **p = &g_browsers; *p; p = &(*p)->next) {
+    for (DtmCefBrowser **p = &g_browsers; *p; p = &(*p)->next) {
         if (*p == b) {
             *p = b->next;
             break;
@@ -1105,7 +1105,7 @@ void ct_cef_destroy(CtCefBrowser *b)
     free(b);
 }
 
-void ct_cef_resize(CtCefBrowser *b, int w, int h)
+void dtm_cef_resize(DtmCefBrowser *b, int w, int h)
 {
     if (!b || w <= 0 || h <= 0)
         return;
@@ -1116,7 +1116,7 @@ void ct_cef_resize(CtCefBrowser *b, int w, int h)
     /* WasResized must run on the CEF UI thread; the pump loop applies it */
 }
 
-void ct_cef_navigate(CtCefBrowser *b, const char *url)
+void dtm_cef_navigate(DtmCefBrowser *b, const char *url)
 {
     if (!b || !url || !*url)
         return;
@@ -1139,7 +1139,7 @@ void ct_cef_navigate(CtCefBrowser *b, const char *url)
     }
 }
 
-void ct_cef_command(CtCefBrowser *b, const char *cmd)
+void dtm_cef_command(DtmCefBrowser *b, const char *cmd)
 {
     if (!b || !cmd)
         return;
@@ -1159,14 +1159,14 @@ void ct_cef_command(CtCefBrowser *b, const char *cmd)
 static uint32_t cef_mods(uint8_t mods)
 {
     uint32_t m = 0;
-    if (mods & CT_MOD_SHIFT) m |= EVENTFLAG_SHIFT_DOWN;
-    if (mods & CT_MOD_CTRL) m |= EVENTFLAG_CONTROL_DOWN;
-    if (mods & CT_MOD_ALT) m |= EVENTFLAG_ALT_DOWN;
-    if (mods & CT_MOD_SUPER) m |= EVENTFLAG_COMMAND_DOWN;
+    if (mods & DTM_MOD_SHIFT) m |= EVENTFLAG_SHIFT_DOWN;
+    if (mods & DTM_MOD_CTRL) m |= EVENTFLAG_CONTROL_DOWN;
+    if (mods & DTM_MOD_ALT) m |= EVENTFLAG_ALT_DOWN;
+    if (mods & DTM_MOD_SUPER) m |= EVENTFLAG_COMMAND_DOWN;
     return m;
 }
 
-bool ct_cef_key(CtCefBrowser *b, uint32_t keysym, uint8_t mods, bool pressed,
+bool dtm_cef_key(DtmCefBrowser *b, uint32_t keysym, uint8_t mods, bool pressed,
                 bool repeat)
 {
     if (!b || keysym == 0)
@@ -1178,13 +1178,13 @@ bool ct_cef_key(CtCefBrowser *b, uint32_t keysym, uint8_t mods, bool pressed,
         return false;
     bool plain = ((keysym >= 0x20 && keysym <= 0x7e) ||
                   (keysym >= 0xa0 && keysym <= 0x10ffff)) &&
-                 !(mods & (CT_MOD_CTRL | CT_MOD_ALT | CT_MOD_SUPER));
+                 !(mods & (DTM_MOD_CTRL | DTM_MOD_ALT | DTM_MOD_SUPER));
     if (plain)
-        return false; /* text arrives via ct_cef_text */
+        return false; /* text arrives via dtm_cef_text */
 
     char key[16], code[32];
     int vk = 0;
-    ct_keymap_lookup(keysym, key, sizeof key, code, sizeof code, &vk);
+    dtm_keymap_lookup(keysym, key, sizeof key, code, sizeof code, &vk);
     (void)code;
     if (vk == 0)
         return false;
@@ -1203,7 +1203,7 @@ bool ct_cef_key(CtCefBrowser *b, uint32_t keysym, uint8_t mods, bool pressed,
     return true;
 }
 
-static void send_char(CtCefBrowser *b, uint32_t cp, uint8_t mods)
+static void send_char(DtmCefBrowser *b, uint32_t cp, uint8_t mods)
 {
     if (!b)
         return;
@@ -1224,7 +1224,7 @@ static void send_char(CtCefBrowser *b, uint32_t cp, uint8_t mods)
         host->send_key_event(host, &ev);
 }
 
-void ct_cef_text(CtCefBrowser *b, const char *utf8)
+void dtm_cef_text(DtmCefBrowser *b, const char *utf8)
 {
     if (!b || !utf8)
         return;
@@ -1232,7 +1232,7 @@ void ct_cef_text(CtCefBrowser *b, const char *utf8)
     int len = (int)strlen(utf8);
     while (off < len) {
         uint32_t cp = 0;
-        int adv = ct_utf8_decode(utf8 + off, len - off, &cp);
+        int adv = dtm_utf8_decode(utf8 + off, len - off, &cp);
         if (adv <= 0)
             break;
         off += adv;
@@ -1240,12 +1240,12 @@ void ct_cef_text(CtCefBrowser *b, const char *utf8)
     }
 }
 
-void ct_cef_paste(CtCefBrowser *b, const char *utf8)
+void dtm_cef_paste(DtmCefBrowser *b, const char *utf8)
 {
-    ct_cef_text(b, utf8);
+    dtm_cef_text(b, utf8);
 }
 
-void ct_cef_mouse(CtCefBrowser *b, int action, int button, int x, int y,
+void dtm_cef_mouse(DtmCefBrowser *b, int action, int button, int x, int y,
                   uint8_t mods, int clicks)
 {
     if (!b)
@@ -1263,7 +1263,7 @@ void ct_cef_mouse(CtCefBrowser *b, int action, int button, int x, int y,
     cef_browser_host_t *host = browser->get_host(browser);
     if (!host)
         return;
-    if (action == CT_MOUSE_MOVE) {
+    if (action == DTM_MOUSE_MOVE) {
         host->send_mouse_move_event(host, &ev, 0);
         return;
     }
@@ -1271,11 +1271,11 @@ void ct_cef_mouse(CtCefBrowser *b, int action, int button, int x, int y,
                                   : button == 2 ? MBT_MIDDLE
                                                 : MBT_RIGHT;
     host->send_mouse_click_event(host, &ev, btn,
-                                 action == CT_MOUSE_RELEASE ? 1 : 0,
+                                 action == DTM_MOUSE_RELEASE ? 1 : 0,
                                  clicks > 0 ? clicks : 1);
 }
 
-void ct_cef_wheel(CtCefBrowser *b, int x, int y, float delta_x, float delta_y)
+void dtm_cef_wheel(DtmCefBrowser *b, int x, int y, float delta_x, float delta_y)
 {
     if (!b)
         return;
@@ -1294,30 +1294,30 @@ void ct_cef_wheel(CtCefBrowser *b, int x, int y, float delta_x, float delta_y)
                                      (int)delta_y);
 }
 
-#else /* !CTERM_HAVE_CEF */
+#else /* !DTM_HAVE_CEF */
 
-void ct_cef_set_config(const CtConfig *cfg)
+void dtm_cef_set_config(const DtmConfig *cfg)
 {
     g_cef_cfg = cfg;
 }
 
-int ct_cef_subprocess(int argc, char **argv)
+int dtm_cef_subprocess(int argc, char **argv)
 {
     (void)argc;
     (void)argv;
     return -1;
 }
 
-bool ct_cef_init(char *err, size_t errsz)
+bool dtm_cef_init(char *err, size_t errsz)
 {
     snprintf(err, errsz, "CEF support not compiled in");
     return false;
 }
 
-void ct_cef_shutdown(void) {}
-void ct_cef_pump(void) {}
-void ct_cef_set_config(const CtConfig *cfg) { (void)cfg; }
-CtCefBrowser *ct_cef_spawn(const char *url, const CtBrowserCallbacks *cb,
+void dtm_cef_shutdown(void) {}
+void dtm_cef_pump(void) {}
+void dtm_cef_set_config(const DtmConfig *cfg) { (void)cfg; }
+DtmCefBrowser *dtm_cef_spawn(const char *url, const DtmBrowserCallbacks *cb,
                            void *user, char *err, size_t errsz)
 {
     (void)url;
@@ -1326,25 +1326,25 @@ CtCefBrowser *ct_cef_spawn(const char *url, const CtBrowserCallbacks *cb,
     snprintf(err, errsz, "CEF support not compiled in");
     return NULL;
 }
-void ct_cef_destroy(CtCefBrowser *b) { (void)b; }
-void ct_cef_resize(CtCefBrowser *b, int w, int h) { (void)b; (void)w; (void)h; }
-void ct_cef_navigate(CtCefBrowser *b, const char *url) { (void)b; (void)url; }
-void ct_cef_command(CtCefBrowser *b, const char *cmd) { (void)b; (void)cmd; }
-bool ct_cef_key(CtCefBrowser *b, uint32_t keysym, uint8_t mods, bool pressed,
+void dtm_cef_destroy(DtmCefBrowser *b) { (void)b; }
+void dtm_cef_resize(DtmCefBrowser *b, int w, int h) { (void)b; (void)w; (void)h; }
+void dtm_cef_navigate(DtmCefBrowser *b, const char *url) { (void)b; (void)url; }
+void dtm_cef_command(DtmCefBrowser *b, const char *cmd) { (void)b; (void)cmd; }
+bool dtm_cef_key(DtmCefBrowser *b, uint32_t keysym, uint8_t mods, bool pressed,
                 bool repeat)
 {
     (void)b; (void)keysym; (void)mods; (void)pressed; (void)repeat;
     return false;
 }
-void ct_cef_text(CtCefBrowser *b, const char *utf8) { (void)b; (void)utf8; }
-void ct_cef_paste(CtCefBrowser *b, const char *utf8) { (void)b; (void)utf8; }
-void ct_cef_mouse(CtCefBrowser *b, int action, int button, int x, int y,
+void dtm_cef_text(DtmCefBrowser *b, const char *utf8) { (void)b; (void)utf8; }
+void dtm_cef_paste(DtmCefBrowser *b, const char *utf8) { (void)b; (void)utf8; }
+void dtm_cef_mouse(DtmCefBrowser *b, int action, int button, int x, int y,
                   uint8_t mods, int clicks)
 {
     (void)b; (void)action; (void)button; (void)x; (void)y; (void)mods;
     (void)clicks;
 }
-void ct_cef_wheel(CtCefBrowser *b, int x, int y, float dx, float dy)
+void dtm_cef_wheel(DtmCefBrowser *b, int x, int y, float dx, float dy)
 {
     (void)b; (void)x; (void)y; (void)dx; (void)dy;
 }

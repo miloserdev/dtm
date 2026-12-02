@@ -1,7 +1,7 @@
-#ifndef CTERM_VT_H
-#define CTERM_VT_H
+#ifndef DTM_VT_H
+#define DTM_VT_H
 
-#include "cterm/common.h"
+#include "dtm/common.h"
 
 typedef struct {
     int32_t params[16];
@@ -10,34 +10,34 @@ typedef struct {
     char inter[4];    /* intermediate bytes, NUL-terminated */
     int ninter;
     char final;
-} CtCsi;
+} DtmCsi;
 
 typedef struct {
     void *user;
     void (*print)(void *user, uint32_t cp);
     void (*execute)(void *user, uint8_t byte);
-    void (*csi)(void *user, const CtCsi *csi);
+    void (*csi)(void *user, const DtmCsi *csi);
     void (*esc)(void *user, uint8_t final, const char *inter);
     void (*osc)(void *user, const char *data, size_t len);
-} CtVtHost;
+} DtmVtHost;
 
 typedef enum {
-    CT_VT_GROUND = 0,
-    CT_VT_ESC,
-    CT_VT_ESC_INTER,
-    CT_VT_CSI_ENTRY,
-    CT_VT_CSI_PARAM,
-    CT_VT_CSI_INTER,
-    CT_VT_CSI_IGNORE,
-    CT_VT_OSC,
-    CT_VT_OSC_ESC,
-    CT_VT_IGNORE,
-    CT_VT_IGNORE_ESC,
-} CtVtState;
+    DTM_VT_GROUND = 0,
+    DTM_VT_ESC,
+    DTM_VT_ESC_INTER,
+    DTM_VT_CSI_ENTRY,
+    DTM_VT_CSI_PARAM,
+    DTM_VT_CSI_INTER,
+    DTM_VT_CSI_IGNORE,
+    DTM_VT_OSC,
+    DTM_VT_OSC_ESC,
+    DTM_VT_IGNORE,
+    DTM_VT_IGNORE_ESC,
+} DtmVtState;
 
 typedef struct {
-    CtVtState state;
-    CtVtHost host;
+    DtmVtState state;
+    DtmVtHost host;
 
     int32_t params[16];
     int nparams;
@@ -54,10 +54,10 @@ typedef struct {
     char osc[2048];
     size_t osc_len;
     bool osc_overflow;
-} CtVt;
+} DtmVt;
 
-void ct_vt_init(CtVt *vt, CtVtHost host);
-void ct_vt_reset(CtVt *vt);
-void ct_vt_feed(CtVt *vt, const uint8_t *data, size_t n);
+void dtm_vt_init(DtmVt *vt, DtmVtHost host);
+void dtm_vt_reset(DtmVt *vt);
+void dtm_vt_feed(DtmVt *vt, const uint8_t *data, size_t n);
 
 #endif

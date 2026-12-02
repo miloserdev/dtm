@@ -1,4 +1,4 @@
-#include "cterm/pty.h"
+#include "dtm/pty.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -10,7 +10,7 @@
 
 #define PTY_WBUF_MAX (1u << 20)
 
-CtPty *ct_pty_spawn(const char *shell, const char *term, int rows, int cols,
+DtmPty *dtm_pty_spawn(const char *shell, const char *term, int rows, int cols,
                     int xpixel, int ypixel, char *err, size_t errsz)
 {
     struct winsize ws = {0};
@@ -34,7 +34,7 @@ CtPty *ct_pty_spawn(const char *shell, const char *term, int rows, int cols,
         signal(SIGPIPE, SIG_DFL);
         setenv("TERM", term && *term ? term : "xterm-256color", 1);
         setenv("COLORTERM", "truecolor", 1);
-        setenv("TERM_PROGRAM", "cterm", 1);
+        setenv("TERM_PROGRAM", "dtm", 1);
         setenv("TERM_PROGRAM_VERSION", "0.1.0", 1);
         unsetenv("LINES");
         unsetenv("COLUMNS");
@@ -51,7 +51,7 @@ CtPty *ct_pty_spawn(const char *shell, const char *term, int rows, int cols,
         fcntl(master, F_SETFL, flags | O_NONBLOCK);
     fcntl(master, F_SETFD, FD_CLOEXEC);
 
-    CtPty *pty = calloc(1, sizeof *pty);
+    DtmPty *pty = calloc(1, sizeof *pty);
     if (!pty) {
         close(master);
         kill(pid, SIGHUP);
@@ -63,7 +63,7 @@ CtPty *ct_pty_spawn(const char *shell, const char *term, int rows, int cols,
     return pty;
 }
 
-void ct_pty_close(CtPty *pty)
+void dtm_pty_close(DtmPty *pty)
 {
     if (!pty)
         return;
@@ -79,7 +79,7 @@ void ct_pty_close(CtPty *pty)
     free(pty);
 }
 
-ssize_t ct_pty_read(CtPty *pty, void *buf, size_t n)
+ssize_t dtm_pty_read(DtmPty *pty, void *buf, size_t n)
 {
     if (!pty || pty->master < 0)
         return 0;
@@ -100,7 +100,7 @@ ssize_t ct_pty_read(CtPty *pty, void *buf, size_t n)
     }
 }
 
-void ct_pty_flush(CtPty *pty)
+void dtm_pty_flush(DtmPty *pty)
 {
     if (!pty || pty->master < 0)
         return;
@@ -125,14 +125,14 @@ void ct_pty_flush(CtPty *pty)
     }
 }
 
-ssize_t ct_pty_write(CtPty *pty, const void *buf, size_t n)
+ssize_t dtm_pty_write(DtmPty *pty, const void *buf, size_t n)
 {
     if (!pty || n == 0)
         return 0;
     if (pty->master < 0 || pty->eof)
         return -1;
 
-    ct_pty_flush(pty);
+    dtm_pty_flush(pty);
     size_t space = PTY_WBUF_MAX - pty->wlen;
     if (space == 0)
         return 0;
@@ -149,11 +149,11 @@ ssize_t ct_pty_write(CtPty *pty, const void *buf, size_t n)
     }
     memcpy(pty->wbuf + pty->wlen, buf, want);
     pty->wlen += want;
-    ct_pty_flush(pty);
+    dtm_pty_flush(pty);
     return (ssize_t)want;
 }
 
-void ct_pty_resize(CtPty *pty, int rows, int cols, int xpixel, int ypixel)
+void dtm_pty_resize(DtmPty *pty, int rows, int cols, int xpixel, int ypixel)
 {
     if (!pty || pty->master < 0)
         return;
@@ -165,12 +165,12 @@ void ct_pty_resize(CtPty *pty, int rows, int cols, int xpixel, int ypixel)
     ioctl(pty->master, TIOCSWINSZ, &ws);
 }
 
-int ct_pty_fd(const CtPty *pty)
+int dtm_pty_fd(const DtmPty *pty)
 {
     return pty ? pty->master : -1;
 }
 
-bool ct_pty_eof(const CtPty *pty)
+bool dtm_pty_eof(const DtmPty *pty)
 {
     return !pty || pty->eof;
 }

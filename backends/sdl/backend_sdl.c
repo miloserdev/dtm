@@ -1,4 +1,4 @@
-#include "cterm/backend.h"
+#include "dtm/backend.h"
 
 #include <SDL3/SDL.h>
 #include <fcntl.h>
@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
-#ifdef CTERM_HAVE_KDE_BLUR
+#ifdef DTM_HAVE_KDE_BLUR
 #include "ext-background-effect-v1-client-protocol.h"
 #include "org-kde-kwin-blur-client-protocol.h"
 #include <wayland-client.h>
@@ -34,7 +34,7 @@ typedef struct {
 typedef struct {
     SDL_Window *win;
     SDL_Renderer *ren;
-    CtInputEvent q[EVQ_CAP];
+    DtmInputEvent q[EVQ_CAP];
     int qhead, qtail, qcount;
     int pw, ph;
     float sx, sy;
@@ -50,7 +50,7 @@ typedef struct {
     int batch_n;
     ImageTex *itex;
     int itex_next;
-    SDL_Cursor *cursors[CT_CURSOR_COUNT];
+    SDL_Cursor *cursors[DTM_CURSOR_COUNT];
     int last_cursor;
     bool initialized;
     char *shot_path;
@@ -63,7 +63,7 @@ typedef struct {
     int rec_fps;
     bool rec_has;
     uint64_t rec_next_ms;
-#ifdef CTERM_HAVE_KDE_BLUR
+#ifdef DTM_HAVE_KDE_BLUR
     struct wl_registry *blur_registry;
     struct wl_display *blur_display;
     struct wl_surface *blur_surface;
@@ -88,7 +88,7 @@ static void update_metrics(Sdl *s)
     s->sy = lh > 0 ? (float)s->ph / (float)lh : 1.0f;
 }
 
-static void push_event(Sdl *s, const CtInputEvent *ev)
+static void push_event(Sdl *s, const DtmInputEvent *ev)
 {
     if (s->qcount >= EVQ_CAP)
         return;
@@ -97,7 +97,7 @@ static void push_event(Sdl *s, const CtInputEvent *ev)
     s->qcount++;
 }
 
-static int pop_event(Sdl *s, CtInputEvent *out)
+static int pop_event(Sdl *s, DtmInputEvent *out)
 {
     if (s->qcount <= 0)
         return 0;
@@ -110,10 +110,10 @@ static int pop_event(Sdl *s, CtInputEvent *out)
 static uint8_t map_mods(SDL_Keymod m)
 {
     uint8_t mods = 0;
-    if (m & SDL_KMOD_SHIFT) mods |= CT_MOD_SHIFT;
-    if (m & SDL_KMOD_CTRL) mods |= CT_MOD_CTRL;
-    if (m & SDL_KMOD_ALT) mods |= CT_MOD_ALT;
-    if (m & SDL_KMOD_GUI) mods |= CT_MOD_SUPER;
+    if (m & SDL_KMOD_SHIFT) mods |= DTM_MOD_SHIFT;
+    if (m & SDL_KMOD_CTRL) mods |= DTM_MOD_CTRL;
+    if (m & SDL_KMOD_ALT) mods |= DTM_MOD_ALT;
+    if (m & SDL_KMOD_GUI) mods |= DTM_MOD_SUPER;
     return mods;
 }
 
@@ -179,37 +179,37 @@ static int sdl_button(uint8_t b)
 
 static void translate_event(Sdl *s, const SDL_Event *e)
 {
-    CtInputEvent ev;
+    DtmInputEvent ev;
     memset(&ev, 0, sizeof ev);
 
     switch (e->type) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
-        ev.type = CT_INPUT_KEY;
+        ev.type = DTM_INPUT_KEY;
         ev.key = sdl_to_xkb(e->key.key);
         ev.mods = map_mods(e->key.mod);
         if (e->key.mod & SDL_KMOD_MODE)
-            ev.mods &= (uint8_t)~CT_MOD_ALT;
+            ev.mods &= (uint8_t)~DTM_MOD_ALT;
         ev.pressed = e->key.down;
         ev.repeat = e->key.repeat;
         if (ev.key)
             push_event(s, &ev);
         break;
     case SDL_EVENT_TEXT_INPUT:
-        ev.type = CT_INPUT_TEXT;
+        ev.type = DTM_INPUT_TEXT;
         snprintf(ev.text, sizeof ev.text, "%s", e->text.text);
         if (ev.text[0])
             push_event(s, &ev);
         break;
     case SDL_EVENT_MOUSE_MOTION:
-        ev.type = CT_INPUT_MOUSE_MOVE;
+        ev.type = DTM_INPUT_MOUSE_MOVE;
         ev.x = (int)(e->motion.x * s->sx);
         ev.y = (int)(e->motion.y * s->sy);
         push_event(s, &ev);
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP:
-        ev.type = CT_INPUT_MOUSE_BUTTON;
+        ev.type = DTM_INPUT_MOUSE_BUTTON;
         ev.button = sdl_button(e->button.button);
         ev.pressed = e->button.down;
         ev.x = (int)(e->button.x * s->sx);
@@ -220,7 +220,7 @@ static void translate_event(Sdl *s, const SDL_Event *e)
             push_event(s, &ev);
         break;
     case SDL_EVENT_MOUSE_WHEEL:
-        ev.type = CT_INPUT_MOUSE_WHEEL;
+        ev.type = DTM_INPUT_MOUSE_WHEEL;
         ev.wheel_x = e->wheel.x;
         ev.wheel_y = e->wheel.y;
         ev.x = (int)(e->wheel.mouse_x * s->sx);
@@ -238,11 +238,11 @@ static void translate_event(Sdl *s, const SDL_Event *e)
         s->resize_pending = true;
         break;
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-        ev.type = CT_INPUT_QUIT;
+        ev.type = DTM_INPUT_QUIT;
         push_event(s, &ev);
         break;
     case SDL_EVENT_QUIT:
-        ev.type = CT_INPUT_QUIT;
+        ev.type = DTM_INPUT_QUIT;
         push_event(s, &ev);
         break;
     default:
@@ -257,7 +257,7 @@ static void drain_events(Sdl *s)
         translate_event(s, &e);
 }
 
-#ifdef CTERM_HAVE_KDE_BLUR
+#ifdef DTM_HAVE_KDE_BLUR
 static void apply_blur_region(Sdl *s)
 {
     if (!s->bg_effect || !s->compositor)
@@ -287,7 +287,7 @@ static void bg_capabilities(void *data,
         }
         if (s->bg_effect) {
             apply_blur_region(s);
-            CT_LOG("KDE background blur enabled");
+            DTM_LOG("KDE background blur enabled");
         }
     }
 }
@@ -375,20 +375,20 @@ static void sdl_kde_blur_apply(Sdl *s, bool enabled)
             org_kde_kwin_blur_release(s->blur);
             s->blur = NULL;
         }
-        CT_LOG("KDE background blur disabled");
+        DTM_LOG("KDE background blur disabled");
         return;
     }
 
     if (s->bg_manager && !s->bg_effect) {
         if (!s->compositor) {
-            CT_LOG("Wayland compositor is not available for blur region");
+            DTM_LOG("Wayland compositor is not available for blur region");
             return;
         }
         s->bg_effect = ext_background_effect_manager_v1_get_background_effect(
             s->bg_manager, s->blur_surface);
         if (s->bg_effect) {
             apply_blur_region(s);
-            CT_LOG("KDE background blur requested");
+            DTM_LOG("KDE background blur requested");
         }
         return;
     }
@@ -398,15 +398,15 @@ static void sdl_kde_blur_apply(Sdl *s, bool enabled)
         if (s->blur) {
             org_kde_kwin_blur_set_region(s->blur, NULL);
             org_kde_kwin_blur_commit(s->blur);
-            CT_LOG("KDE blur behind requested");
+            DTM_LOG("KDE blur behind requested");
         }
         return;
     }
     if (!s->bg_manager && !s->blur_manager)
-        CT_LOG("KDE background blur is not available");
+        DTM_LOG("KDE background blur is not available");
 }
 
-static void sdl_set_blur(CtBackend *be, bool enabled)
+static void sdl_set_blur(DtmBackend *be, bool enabled)
 {
     Sdl *s = be->impl;
     if (!s || !s->win)
@@ -474,7 +474,7 @@ static bool atlas_alloc(Sdl *s, int w, int h, int *out_x, int *out_y)
     return true;
 }
 
-static SDL_FColor vcolor(CtColor c)
+static SDL_FColor vcolor(DtmColor c)
 {
     return (SDL_FColor){c.r / 255.0f, c.g / 255.0f, c.b / 255.0f,
                         c.a / 255.0f};
@@ -497,7 +497,7 @@ static void push_quad(Sdl *s, float x0, float y0, float x1, float y1, float u0,
     s->batch_n += 6;
 }
 
-static bool sdl_init(CtBackend *be, const CtConfig *cfg, char *err, size_t errsz)
+static bool sdl_init(DtmBackend *be, const DtmConfig *cfg, char *err, size_t errsz)
 {
     Sdl *s = calloc(1, sizeof *s);
     if (!s) {
@@ -545,7 +545,7 @@ static bool sdl_init(CtBackend *be, const CtConfig *cfg, char *err, size_t errsz
     if (cfg->opacity < 0.999f)
         SDL_SetWindowOpacity(s->win, cfg->opacity);
     SDL_StartTextInput(s->win);
-#ifdef CTERM_HAVE_KDE_BLUR
+#ifdef DTM_HAVE_KDE_BLUR
     sdl_set_blur(be, cfg->blur);
 #endif
 
@@ -563,31 +563,31 @@ static bool sdl_init(CtBackend *be, const CtConfig *cfg, char *err, size_t errsz
         return false;
     }
     s->last_cursor = -1;
-    s->cursors[CT_CURSOR_DEFAULT] =
+    s->cursors[DTM_CURSOR_DEFAULT] =
         SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
-    s->cursors[CT_CURSOR_MOVE] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_MOVE);
-    s->cursors[CT_CURSOR_EW] =
+    s->cursors[DTM_CURSOR_MOVE] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_MOVE);
+    s->cursors[DTM_CURSOR_EW] =
         SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_EW_RESIZE);
-    s->cursors[CT_CURSOR_NS] =
+    s->cursors[DTM_CURSOR_NS] =
         SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NS_RESIZE);
-    s->cursors[CT_CURSOR_HAND] =
+    s->cursors[DTM_CURSOR_HAND] =
         SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_POINTER);
 
     update_metrics(s);
     be->scale = s->sx;
     s->resize_pending = true;
 
-    const char *shot = getenv("CTERM_SCREENSHOT");
+    const char *shot = getenv("DTM_SCREENSHOT");
     if (shot && *shot) {
         s->shot_path = strdup(shot);
         s->shot_start = SDL_GetTicks();
-        const char *delay = getenv("CTERM_SCREENSHOT_DELAY_MS");
+        const char *delay = getenv("DTM_SCREENSHOT_DELAY_MS");
         s->shot_delay = delay ? (uint64_t)strtoul(delay, NULL, 10) : 400;
     }
     s->rec = rec_start(cfg->width, cfg->height, &s->rec_fps);
     s->rec_next_ms = SDL_GetTicks();
 
-    CT_LOG("sdl3: driver=%s renderer=%s scale=%.2f size=%dx%d",
+    DTM_LOG("sdl3: driver=%s renderer=%s scale=%.2f size=%dx%d",
            SDL_GetCurrentVideoDriver(), SDL_GetRendererName(s->ren),
            be->scale, s->pw, s->ph);
     return true;
@@ -649,11 +649,11 @@ static void rec_emit(Sdl *s)
 
 static FILE *rec_start(int width, int height, int *fps_out)
 {
-    const char *path = getenv("CTERM_RECORD");
+    const char *path = getenv("DTM_RECORD");
     if (!path || !*path)
         return NULL;
     int fps = 20;
-    const char *rf = getenv("CTERM_RECORD_FPS");
+    const char *rf = getenv("DTM_RECORD_FPS");
     if (rf && atoi(rf) > 0)
         fps = atoi(rf);
     char cmd[1200];
@@ -664,18 +664,18 @@ static FILE *rec_start(int width, int height, int *fps_out)
              width, height, fps, path);
     FILE *f = popen(cmd, "w");
     if (!f) {
-        CT_WARN("record: cannot start ffmpeg");
+        DTM_WARN("record: cannot start ffmpeg");
         return NULL;
     }
     /* CEF children exec the same binary; without CLOEXEC they inherit the
      * pipe write end and ffmpeg never sees EOF (unfinished mp4). */
     fcntl(fileno(f), F_SETFD, FD_CLOEXEC);
-    CT_LOG("record: %s (%dx%d @ %d fps)", path, width, height, fps);
+    DTM_LOG("record: %s (%dx%d @ %d fps)", path, width, height, fps);
     *fps_out = fps;
     return f;
 }
 
-static void sdl_shutdown(CtBackend *be)
+static void sdl_shutdown(DtmBackend *be)
 {
     Sdl *s = be->impl;
     if (!s)
@@ -686,7 +686,7 @@ static void sdl_shutdown(CtBackend *be)
     }
     free(s->rec_last);
     s->rec_last = NULL;
-#ifdef CTERM_HAVE_KDE_BLUR
+#ifdef DTM_HAVE_KDE_BLUR
     if (s->bg_effect) {
         ext_background_effect_surface_v1_destroy(s->bg_effect);
         s->bg_effect = NULL;
@@ -726,7 +726,7 @@ static void sdl_shutdown(CtBackend *be)
         }
         free(s->itex);
     }
-    for (int i = 0; i < CT_CURSOR_COUNT; i++) {
+    for (int i = 0; i < DTM_CURSOR_COUNT; i++) {
         if (s->cursors[i])
             SDL_DestroyCursor(s->cursors[i]);
     }
@@ -741,7 +741,7 @@ static void sdl_shutdown(CtBackend *be)
     be->impl = NULL;
 }
 
-static void sdl_wait(CtBackend *be, int timeout_ms)
+static void sdl_wait(DtmBackend *be, int timeout_ms)
 {
     Sdl *s = be->impl;
     if (!s)
@@ -756,7 +756,7 @@ static void sdl_wait(CtBackend *be, int timeout_ms)
     drain_events(s);
 }
 
-static int sdl_poll_input(CtBackend *be, CtInputEvent *out, int max)
+static int sdl_poll_input(DtmBackend *be, DtmInputEvent *out, int max)
 {
     Sdl *s = be->impl;
     if (!s)
@@ -768,7 +768,7 @@ static int sdl_poll_input(CtBackend *be, CtInputEvent *out, int max)
     return n;
 }
 
-static bool sdl_take_resize(CtBackend *be, int *w, int *h)
+static bool sdl_take_resize(DtmBackend *be, int *w, int *h)
 {
     Sdl *s = be->impl;
     if (!s || !s->resize_pending)
@@ -779,7 +779,7 @@ static bool sdl_take_resize(CtBackend *be, int *w, int *h)
     return true;
 }
 
-static uint64_t glyph_tex_key(const CtFont *font, uint32_t cp, bool bold,
+static uint64_t glyph_tex_key(const DtmFont *font, uint32_t cp, bool bold,
                               bool italic)
 {
     uint64_t fk = (uint64_t)(uintptr_t)font;
@@ -787,7 +787,7 @@ static uint64_t glyph_tex_key(const CtFont *font, uint32_t cp, bool bold,
            (italic ? 0x4000000ull : 0ull) | (fk << 32);
 }
 
-static GlyphTex *get_glyph_tex(Sdl *s, const CtFont *font, const CtGlyph *g,
+static GlyphTex *get_glyph_tex(Sdl *s, const DtmFont *font, const DtmGlyph *g,
                                uint32_t cp, bool bold, bool italic)
 {
     uint64_t key = glyph_tex_key(font, cp, bold, italic);
@@ -829,7 +829,7 @@ static GlyphTex *get_glyph_tex(Sdl *s, const CtFont *font, const CtGlyph *g,
     return gt;
 }
 
-static SDL_Texture *get_image_tex(Sdl *s, const CtDrawCmd *c)
+static SDL_Texture *get_image_tex(Sdl *s, const DtmDrawCmd *c)
 {
     if (!s->itex || !c->rgba || c->img_w <= 0 || c->img_h <= 0)
         return NULL;
@@ -855,7 +855,7 @@ static SDL_Texture *get_image_tex(Sdl *s, const CtDrawCmd *c)
     return tex;
 }
 
-static void sdl_present(CtBackend *be, const CtScene *scene)
+static void sdl_present(DtmBackend *be, const DtmScene *scene)
 {
     Sdl *s = be->impl;
     if (!s || !s->ren)
@@ -869,9 +869,9 @@ static void sdl_present(CtBackend *be, const CtScene *scene)
     SDL_SetRenderClipRect(s->ren, NULL);
 
     for (int i = 0; i < scene->len; i++) {
-        const CtDrawCmd *c = &scene->cmds[i];
+        const DtmDrawCmd *c = &scene->cmds[i];
         switch (c->type) {
-        case CT_DRAW_CLIP: {
+        case DTM_DRAW_CLIP: {
             batch_flush(s);
             SDL_Rect r;
             r.x = (int)floorf(c->rect.x);
@@ -881,15 +881,15 @@ static void sdl_present(CtBackend *be, const CtScene *scene)
             SDL_SetRenderClipRect(s->ren, &r);
             break;
         }
-        case CT_DRAW_RECT:
+        case DTM_DRAW_RECT:
             push_quad(s, c->rect.x, c->rect.y, c->rect.x + c->rect.w,
                       c->rect.y + c->rect.h, s->white_u, s->white_v,
                       s->white_u, s->white_v, vcolor(c->color));
             break;
-        case CT_DRAW_GLYPH: {
-            const CtFont *font = c->font ? c->font : be->font;
-            const CtFontMetrics *metrics = ct_font_metrics(font);
-            const CtGlyph *g = ct_font_glyph((CtFont *)font, c->cp, c->bold,
+        case DTM_DRAW_GLYPH: {
+            const DtmFont *font = c->font ? c->font : be->font;
+            const DtmFontMetrics *metrics = dtm_font_metrics(font);
+            const DtmGlyph *g = dtm_font_glyph((DtmFont *)font, c->cp, c->bold,
                                              c->italic);
             GlyphTex *gt = get_glyph_tex(s, font, g, c->cp, c->bold, c->italic);
             if (!gt || !g || !metrics)
@@ -904,7 +904,7 @@ static void sdl_present(CtBackend *be, const CtScene *scene)
 
             if (c->glow > 0.01f && s->glow_radius > 0.5f) {
                 float rad = s->glow_radius * c->glow;
-                CtColor gc = c->color;
+                DtmColor gc = c->color;
                 gc.a = (uint8_t)(c->color.a * 0.16f * c->glow);
                 SDL_FColor gcol = vcolor(gc);
                 for (int k = 0; k < 8; k++) {
@@ -919,7 +919,7 @@ static void sdl_present(CtBackend *be, const CtScene *scene)
                       vcolor(c->color));
             break;
         }
-        case CT_DRAW_IMAGE: {
+        case DTM_DRAW_IMAGE: {
             batch_flush(s);
             SDL_Texture *tex = get_image_tex(s, c);
             if (tex) {
@@ -942,42 +942,42 @@ static void sdl_present(CtBackend *be, const CtScene *scene)
         SDL_Surface *surf = SDL_RenderReadPixels(s->ren, NULL);
         if (surf) {
             if (SDL_SaveBMP(surf, s->shot_path))
-                CT_LOG("screenshot saved: %s", s->shot_path);
+                DTM_LOG("screenshot saved: %s", s->shot_path);
             else
-                CT_WARN("screenshot failed: %s", SDL_GetError());
+                DTM_WARN("screenshot failed: %s", SDL_GetError());
             SDL_DestroySurface(surf);
         } else {
-            CT_WARN("SDL_RenderReadPixels failed: %s", SDL_GetError());
+            DTM_WARN("SDL_RenderReadPixels failed: %s", SDL_GetError());
         }
-        CtInputEvent quit = {.type = CT_INPUT_QUIT};
+        DtmInputEvent quit = {.type = DTM_INPUT_QUIT};
         push_event(s, &quit);
     }
 
     SDL_RenderPresent(s->ren);
 }
 
-static void sdl_set_title(CtBackend *be, const char *title)
+static void sdl_set_title(DtmBackend *be, const char *title)
 {
     Sdl *s = be->impl;
     if (s && s->win)
         SDL_SetWindowTitle(s->win, title);
 }
 
-static void sdl_set_opacity(CtBackend *be, float opacity)
+static void sdl_set_opacity(DtmBackend *be, float opacity)
 {
     Sdl *s = be->impl;
     if (s && s->win)
         SDL_SetWindowOpacity(s->win, opacity);
 }
 
-static void sdl_bell(CtBackend *be)
+static void sdl_bell(DtmBackend *be)
 {
     Sdl *s = be->impl;
     if (s && s->win)
         SDL_FlashWindow(s->win, SDL_FLASH_BRIEFLY);
 }
 
-static bool sdl_clipboard_get(CtBackend *be, char *buf, size_t cap)
+static bool sdl_clipboard_get(DtmBackend *be, char *buf, size_t cap)
 {
     (void)be;
     char *text = SDL_GetClipboardText();
@@ -988,16 +988,16 @@ static bool sdl_clipboard_get(CtBackend *be, char *buf, size_t cap)
     return true;
 }
 
-static bool sdl_clipboard_set(CtBackend *be, const char *text)
+static bool sdl_clipboard_set(DtmBackend *be, const char *text)
 {
     (void)be;
     return SDL_SetClipboardText(text);
 }
 
-static void sdl_set_cursor(CtBackend *be, CtCursorKind kind)
+static void sdl_set_cursor(DtmBackend *be, DtmCursorKind kind)
 {
     Sdl *s = be->impl;
-    if (!s || kind < 0 || kind >= CT_CURSOR_COUNT)
+    if (!s || kind < 0 || kind >= DTM_CURSOR_COUNT)
         return;
     if ((int)kind == s->last_cursor)
         return;
@@ -1006,22 +1006,22 @@ static void sdl_set_cursor(CtBackend *be, CtCursorKind kind)
     s->last_cursor = (int)kind;
 }
 
-static void sdl_capture_mouse(CtBackend *be, bool enabled)
+static void sdl_capture_mouse(DtmBackend *be, bool enabled)
 {
     (void)be;
     SDL_CaptureMouse(enabled);
 }
 
-static void sdl_font_changed(CtBackend *be)
+static void sdl_font_changed(DtmBackend *be)
 {
     Sdl *s = be->impl;
     if (s)
         atlas_reset(s);
 }
 
-CtBackend *ct_backend_sdl_new(void)
+DtmBackend *dtm_backend_sdl_new(void)
 {
-    CtBackend *be = calloc(1, sizeof *be);
+    DtmBackend *be = calloc(1, sizeof *be);
     if (!be)
         return NULL;
     be->name = "sdl3";
@@ -1042,7 +1042,7 @@ CtBackend *ct_backend_sdl_new(void)
     be->set_cursor = sdl_set_cursor;
     be->capture_mouse = sdl_capture_mouse;
     be->font_changed = sdl_font_changed;
-#ifdef CTERM_HAVE_KDE_BLUR
+#ifdef DTM_HAVE_KDE_BLUR
     be->set_blur = sdl_set_blur;
 #endif
     return be;

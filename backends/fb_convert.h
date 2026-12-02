@@ -1,5 +1,5 @@
-#ifndef CTERM_BACKEND_FB_CONVERT_H
-#define CTERM_BACKEND_FB_CONVERT_H
+#ifndef DTM_BACKEND_FB_CONVERT_H
+#define DTM_BACKEND_FB_CONVERT_H
 
 #include <stdint.h>
 #include <linux/fb.h>

@@ -1,6 +1,6 @@
-#include "cterm/grid.h"
+#include "dtm/grid.h"
 
-static int ring_idx(const CtGrid *g, int logical)
+static int ring_idx(const DtmGrid *g, int logical)
 {
     int idx = (g->start + logical) % g->cap;
     if (idx < 0)
@@ -8,25 +8,25 @@ static int ring_idx(const CtGrid *g, int logical)
     return idx;
 }
 
-static bool line_alloc(CtLine *line, int cols)
+static bool line_alloc(DtmLine *line, int cols)
 {
     line->cells = malloc((size_t)cols * sizeof *line->cells);
     line->cols = cols;
     if (!line->cells)
         return false;
-    ct_grid_blank_line(line, CT_COLOR_DEFAULT, CT_COLOR_DEFAULT, 0);
+    dtm_grid_blank_line(line, DTM_COLOR_DEFAULT, DTM_COLOR_DEFAULT, 0);
     return true;
 }
 
-static void copy_line(CtLine *dst, const CtLine *src)
+static void copy_line(DtmLine *dst, const DtmLine *src)
 {
     int n = dst->cols < src->cols ? dst->cols : src->cols;
-    ct_grid_blank_line(dst, CT_COLOR_DEFAULT, CT_COLOR_DEFAULT, 0);
+    dtm_grid_blank_line(dst, DTM_COLOR_DEFAULT, DTM_COLOR_DEFAULT, 0);
     if (n > 0)
         memcpy(dst->cells, src->cells, (size_t)n * sizeof *src->cells);
 }
 
-void ct_grid_blank_line(CtLine *line, uint32_t fg, uint32_t bg, uint16_t flags)
+void dtm_grid_blank_line(DtmLine *line, uint32_t fg, uint32_t bg, uint16_t flags)
 {
     for (int i = 0; i < line->cols; i++) {
         line->cells[i].cp = ' ';
@@ -37,7 +37,7 @@ void ct_grid_blank_line(CtLine *line, uint32_t fg, uint32_t bg, uint16_t flags)
     }
 }
 
-bool ct_grid_init(CtGrid *g, int rows, int cols, int scrollback)
+bool dtm_grid_init(DtmGrid *g, int rows, int cols, int scrollback)
 {
     memset(g, 0, sizeof *g);
     if (rows < 1) rows = 1;
@@ -47,7 +47,7 @@ bool ct_grid_init(CtGrid *g, int rows, int cols, int scrollback)
 
     int spare = scrollback < 256 ? scrollback : 256;
     int cap = rows + spare;
-    CtLine *lines = calloc((size_t)cap, sizeof *lines);
+    DtmLine *lines = calloc((size_t)cap, sizeof *lines);
     if (!lines)
         return false;
     for (int i = 0; i < cap; i++) {
@@ -68,7 +68,7 @@ bool ct_grid_init(CtGrid *g, int rows, int cols, int scrollback)
     return true;
 }
 
-void ct_grid_free(CtGrid *g)
+void dtm_grid_free(DtmGrid *g)
 {
     if (g->lines) {
         for (int i = 0; i < g->cap; i++)
@@ -78,7 +78,7 @@ void ct_grid_free(CtGrid *g)
     memset(g, 0, sizeof *g);
 }
 
-bool ct_grid_resize_copy(const CtGrid *src, int rows, int cols, CtGrid *out)
+bool dtm_grid_resize_copy(const DtmGrid *src, int rows, int cols, DtmGrid *out)
 {
     memset(out, 0, sizeof *out);
     if (!src)
@@ -105,7 +105,7 @@ bool ct_grid_resize_copy(const CtGrid *src, int rows, int cols, CtGrid *out)
     if (cap < rows + keep_hist)
         cap = rows + keep_hist;
 
-    CtLine *lines = calloc((size_t)cap, sizeof *lines);
+    DtmLine *lines = calloc((size_t)cap, sizeof *lines);
     if (!lines)
         return false;
     for (int i = 0; i < cap; i++) {
@@ -119,12 +119,12 @@ bool ct_grid_resize_copy(const CtGrid *src, int rows, int cols, CtGrid *out)
 
     for (int i = 0; i < keep_hist; i++) {
         int logical = i + drop_oldest - src->history;
-        CtLine *line_src = &src->lines[ring_idx(src, logical)];
+        DtmLine *line_src = &src->lines[ring_idx(src, logical)];
         copy_line(&lines[i], line_src);
     }
     for (int r = 0; r < keep_rows; r++) {
         int logical = removed_top + r;
-        CtLine *line_src = &src->lines[ring_idx(src, logical)];
+        DtmLine *line_src = &src->lines[ring_idx(src, logical)];
         copy_line(&lines[keep_hist + r], line_src);
     }
 
@@ -138,35 +138,35 @@ bool ct_grid_resize_copy(const CtGrid *src, int rows, int cols, CtGrid *out)
     return true;
 }
 
-bool ct_grid_resize(CtGrid *g, int rows, int cols)
+bool dtm_grid_resize(DtmGrid *g, int rows, int cols)
 {
     if (!g)
         return false;
     if (rows == g->rows && cols == g->cols)
         return true;
-    CtGrid tmp;
-    if (!ct_grid_resize_copy(g, rows, cols, &tmp))
+    DtmGrid tmp;
+    if (!dtm_grid_resize_copy(g, rows, cols, &tmp))
         return false;
-    ct_grid_free(g);
+    dtm_grid_free(g);
     *g = tmp;
     return true;
 }
 
-CtLine *ct_grid_visible_line(CtGrid *g, int row)
+DtmLine *dtm_grid_visible_line(DtmGrid *g, int row)
 {
     if (row < 0 || row >= g->rows)
         return NULL;
     return &g->lines[(g->start + row) % g->cap];
 }
 
-CtLine *ct_grid_abs_line(CtGrid *g, int logical)
+DtmLine *dtm_grid_abs_line(DtmGrid *g, int logical)
 {
     if (logical < -g->history || logical >= g->rows)
         return NULL;
     return &g->lines[ring_idx(g, logical)];
 }
 
-CtLine *ct_grid_view_line(CtGrid *g, int view_offset, int row)
+DtmLine *dtm_grid_view_line(DtmGrid *g, int view_offset, int row)
 {
     if (row < 0 || row >= g->rows)
         return NULL;
@@ -174,36 +174,36 @@ CtLine *ct_grid_view_line(CtGrid *g, int view_offset, int row)
         view_offset = 0;
     if (view_offset > g->history)
         view_offset = g->history;
-    return ct_grid_abs_line(g, row - view_offset);
+    return dtm_grid_abs_line(g, row - view_offset);
 }
 
-int ct_grid_history(const CtGrid *g)
+int dtm_grid_history(const DtmGrid *g)
 {
     return g->history;
 }
 
-void ct_grid_clear(CtGrid *g)
+void dtm_grid_clear(DtmGrid *g)
 {
     for (int r = 0; r < g->rows; r++)
-        ct_grid_blank_line(ct_grid_visible_line(g, r),
-                           CT_COLOR_DEFAULT, CT_COLOR_DEFAULT, 0);
+        dtm_grid_blank_line(dtm_grid_visible_line(g, r),
+                           DTM_COLOR_DEFAULT, DTM_COLOR_DEFAULT, 0);
 }
 
-void ct_grid_clear_scrollback(CtGrid *g)
+void dtm_grid_clear_scrollback(DtmGrid *g)
 {
     g->history = 0;
 }
 
-void ct_grid_reset(CtGrid *g)
+void dtm_grid_reset(DtmGrid *g)
 {
     g->start = 0;
     g->history = 0;
     for (int i = 0; i < g->cap; i++)
-        ct_grid_blank_line(&g->lines[i], CT_COLOR_DEFAULT,
-                           CT_COLOR_DEFAULT, 0);
+        dtm_grid_blank_line(&g->lines[i], DTM_COLOR_DEFAULT,
+                           DTM_COLOR_DEFAULT, 0);
 }
 
-static bool grid_grow(CtGrid *g, int new_cap)
+static bool grid_grow(DtmGrid *g, int new_cap)
 {
     if (!g || new_cap <= g->cap)
         return true;
@@ -213,7 +213,7 @@ static bool grid_grow(CtGrid *g, int new_cap)
     if (new_cap <= g->cap || new_cap < g->rows + g->history)
         return false;
 
-    CtLine *lines = calloc((size_t)new_cap, sizeof *lines);
+    DtmLine *lines = calloc((size_t)new_cap, sizeof *lines);
     if (!lines)
         return false;
     for (int i = 0; i < new_cap; i++) {
@@ -225,11 +225,11 @@ static bool grid_grow(CtGrid *g, int new_cap)
         }
     }
     for (int i = 0; i < g->history; i++) {
-        CtLine *src = &g->lines[ring_idx(g, i - g->history)];
+        DtmLine *src = &g->lines[ring_idx(g, i - g->history)];
         copy_line(&lines[i], src);
     }
     for (int r = 0; r < g->rows; r++) {
-        CtLine *src = &g->lines[ring_idx(g, r)];
+        DtmLine *src = &g->lines[ring_idx(g, r)];
         copy_line(&lines[g->history + r], src);
     }
     for (int i = 0; i < g->cap; i++)
@@ -241,7 +241,7 @@ static bool grid_grow(CtGrid *g, int new_cap)
     return true;
 }
 
-static void grid_reserve_history(CtGrid *g)
+static void grid_reserve_history(DtmGrid *g)
 {
     if (!g || g->history >= g->scrollback)
         return;
@@ -258,7 +258,7 @@ static void grid_reserve_history(CtGrid *g)
     grid_grow(g, new_cap);
 }
 
-void ct_grid_scroll_up(CtGrid *g, int top, int bottom, int n)
+void dtm_grid_scroll_up(DtmGrid *g, int top, int bottom, int n)
 {
     if (top < 0) top = 0;
     if (bottom >= g->rows) bottom = g->rows - 1;
@@ -272,8 +272,8 @@ void ct_grid_scroll_up(CtGrid *g, int top, int bottom, int n)
             if (g->history < g->scrollback)
                 g->history++;
             int bottom_idx = (g->start + g->rows - 1) % g->cap;
-            ct_grid_blank_line(&g->lines[bottom_idx],
-                               CT_COLOR_DEFAULT, CT_COLOR_DEFAULT, 0);
+            dtm_grid_blank_line(&g->lines[bottom_idx],
+                               DTM_COLOR_DEFAULT, DTM_COLOR_DEFAULT, 0);
         }
         return;
     }
@@ -283,16 +283,16 @@ void ct_grid_scroll_up(CtGrid *g, int top, int bottom, int n)
         n = count;
     for (int k = 0; k < n; k++) {
         for (int r = top; r < bottom; r++) {
-            CtLine *dst = &g->lines[(g->start + r) % g->cap];
-            CtLine *src = &g->lines[(g->start + r + 1) % g->cap];
+            DtmLine *dst = &g->lines[(g->start + r) % g->cap];
+            DtmLine *src = &g->lines[(g->start + r + 1) % g->cap];
             copy_line(dst, src);
         }
-        CtLine *last = &g->lines[(g->start + bottom) % g->cap];
-        ct_grid_blank_line(last, CT_COLOR_DEFAULT, CT_COLOR_DEFAULT, 0);
+        DtmLine *last = &g->lines[(g->start + bottom) % g->cap];
+        dtm_grid_blank_line(last, DTM_COLOR_DEFAULT, DTM_COLOR_DEFAULT, 0);
     }
 }
 
-void ct_grid_scroll_down(CtGrid *g, int top, int bottom, int n)
+void dtm_grid_scroll_down(DtmGrid *g, int top, int bottom, int n)
 {
     if (top < 0) top = 0;
     if (bottom >= g->rows) bottom = g->rows - 1;
@@ -304,11 +304,11 @@ void ct_grid_scroll_down(CtGrid *g, int top, int bottom, int n)
         n = count;
     for (int k = 0; k < n; k++) {
         for (int r = bottom; r > top; r--) {
-            CtLine *dst = &g->lines[(g->start + r) % g->cap];
-            CtLine *src = &g->lines[(g->start + r - 1) % g->cap];
+            DtmLine *dst = &g->lines[(g->start + r) % g->cap];
+            DtmLine *src = &g->lines[(g->start + r - 1) % g->cap];
             copy_line(dst, src);
         }
-        CtLine *first = &g->lines[(g->start + top) % g->cap];
-        ct_grid_blank_line(first, CT_COLOR_DEFAULT, CT_COLOR_DEFAULT, 0);
+        DtmLine *first = &g->lines[(g->start + top) % g->cap];
+        dtm_grid_blank_line(first, DTM_COLOR_DEFAULT, DTM_COLOR_DEFAULT, 0);
     }
 }

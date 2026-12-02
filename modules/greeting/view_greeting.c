@@ -1,6 +1,6 @@
-#include "cterm/pane.h"
+#include "dtm/pane.h"
 
-#include "cterm/anim_gif.h"
+#include "dtm/anim_gif.h"
 
 #include <xkbcommon/xkbcommon-keysyms.h>
 
@@ -15,15 +15,15 @@
 
 typedef struct {
     uint32_t cp;
-    CtColor color;
+    DtmColor color;
 } ACell;
 
 typedef struct {
-    CtViewHost *host;
-    CtRect content;
+    DtmViewHost *host;
+    DtmRect content;
     int cw, ch;
     double t0;
-    CtGifAnim *gif;
+    DtmGifAnim *gif;
     ACell **frames;
     int nframes;
     int art_w, art_h;
@@ -34,31 +34,31 @@ typedef struct {
 
 #define MAX_PAL 54
 
-static CtColor lerp_color(CtColor a, CtColor b, float t)
+static DtmColor lerp_color(DtmColor a, DtmColor b, float t)
 {
-    t = ct_clampf(t, 0.0f, 1.0f);
-    return (CtColor){
+    t = dtm_clampf(t, 0.0f, 1.0f);
+    return (DtmColor){
         (uint8_t)((float)a.r + ((float)b.r - (float)a.r) * t),
         (uint8_t)((float)a.g + ((float)b.g - (float)a.g) * t),
         (uint8_t)((float)a.b + ((float)b.b - (float)a.b) * t),
         255};
 }
 
-static void glyph(GreetView *v, CtScene *scene, float x, float y, uint32_t cp,
-                  CtColor c, bool bold, float glow)
+static void glyph(GreetView *v, DtmScene *scene, float x, float y, uint32_t cp,
+                  DtmColor c, bool bold, float glow)
 {
-    CtRect r = {x, y, (float)v->cw, (float)v->ch};
-    ct_scene_glyph(scene, r, cp, c, bold, false, glow, NULL);
+    DtmRect r = {x, y, (float)v->cw, (float)v->ch};
+    dtm_scene_glyph(scene, r, cp, c, bold, false, glow, NULL);
 }
 
-static void draw_string(GreetView *v, CtScene *scene, float x, float y,
-                        const char *s, CtColor c, bool bold)
+static void draw_string(GreetView *v, DtmScene *scene, float x, float y,
+                        const char *s, DtmColor c, bool bold)
 {
     int len = (int)strlen(s);
     int off = 0;
     while (off < len) {
         uint32_t cp;
-        int adv = ct_utf8_decode(s + off, len - off, &cp);
+        int adv = dtm_utf8_decode(s + off, len - off, &cp);
         if (adv <= 0)
             break;
         off += adv;
@@ -90,7 +90,7 @@ static bool parse_aascii(GreetView *v, const char *buf)
     int ver = 0;
     long w = 0, h = 0, n = 0;
     float fps = 0.0f;
-    CtColor pal[MAX_PAL];
+    DtmColor pal[MAX_PAL];
     int pal_n = 0;
     bool first = true, header_done = false;
     while (p && *p) {
@@ -116,7 +116,7 @@ static bool parse_aascii(GreetView *v, const char *buf)
             while ((tok = strtok(sp, " \t")) && pal_n < MAX_PAL) {
                 unsigned rgb = 0;
                 if (sscanf(tok, "%6x", &rgb) == 1)
-                    pal[pal_n++] = CT_RGB((rgb >> 16) & 0xff,
+                    pal[pal_n++] = DTM_RGB((rgb >> 16) & 0xff,
                                           (rgb >> 8) & 0xff, rgb & 0xff);
                 sp = NULL;
             }
@@ -161,7 +161,7 @@ static bool parse_aascii(GreetView *v, const char *buf)
                         p++;
                 }
                 uint32_t cp = ' ';
-                int adv = ct_utf8_decode(p, strlen(p), &cp);
+                int adv = dtm_utf8_decode(p, strlen(p), &cp);
                 if (adv > 0)
                     p += adv;
                 else
@@ -203,7 +203,7 @@ static void free_art(GreetView *v)
     v->nframes = 0;
 }
 
-static void load_art(GreetView *v, const CtConfig *cfg)
+static void load_art(GreetView *v, const DtmConfig *cfg)
 {
     const char *path = cfg ? cfg->greeting_art : NULL;
     bool explicit_path = path && *path;
@@ -212,7 +212,7 @@ static void load_art(GreetView *v, const CtConfig *cfg)
     FILE *f = fopen(path, "rb");
     if (!f) {
         if (explicit_path)
-            CT_WARN("greeting: cannot open %s", path);
+            DTM_WARN("greeting: cannot open %s", path);
         return;
     }
     fseek(f, 0, SEEK_END);
@@ -220,7 +220,7 @@ static void load_art(GreetView *v, const CtConfig *cfg)
     fseek(f, 0, SEEK_SET);
     if (n <= 0 || n > (64 << 20)) {
         fclose(f);
-        CT_WARN("greeting: %s is empty or too large", path);
+        DTM_WARN("greeting: %s is empty or too large", path);
         return;
     }
     char *buf = malloc((size_t)n + 1);
@@ -232,13 +232,13 @@ static void load_art(GreetView *v, const CtConfig *cfg)
     fclose(f);
     buf[got] = '\0';
     if (!parse_aascii(v, buf)) {
-        CT_WARN("greeting: %s is not a valid .aascii file", path);
+        DTM_WARN("greeting: %s is not a valid .aascii file", path);
         free_art(v);
     }
     free(buf);
 }
 
-static void draw_frames(GreetView *v, CtScene *scene, const CtConfig *cfg,
+static void draw_frames(GreetView *v, DtmScene *scene, const DtmConfig *cfg,
                         double elapsed)
 {
     (void)cfg;
@@ -251,8 +251,8 @@ static void draw_frames(GreetView *v, CtScene *scene, const CtConfig *cfg,
     int rows = (int)(v->content.h / ch);
     if (cols < 1 || rows < 1)
         return;
-    CtColor top = CT_RGB(185, 103, 255);
-    CtColor bot = CT_RGB(255, 113, 206);
+    DtmColor top = DTM_RGB(185, 103, 255);
+    DtmColor bot = DTM_RGB(255, 113, 206);
 
     for (int dy = 0; dy < rows; dy++) {
         int sy = dy * v->art_h / rows;
@@ -266,7 +266,7 @@ static void draw_frames(GreetView *v, CtScene *scene, const CtConfig *cfg,
             const ACell *c = &src[(size_t)sy * v->art_w + sx];
             if (c->cp == ' ' || c->cp == 0)
                 continue;
-            CtColor col = v->mono
+            DtmColor col = v->mono
                               ? lerp_color(top, bot, (float)dy / (float)rows)
                               : c->color;
             glyph(v, scene, v->content.x + (float)dx * cw, y, c->cp, col,
@@ -275,28 +275,28 @@ static void draw_frames(GreetView *v, CtScene *scene, const CtConfig *cfg,
     }
 }
 
-static void draw_gif(GreetView *v, CtScene *scene, double elapsed)
+static void draw_gif(GreetView *v, DtmScene *scene, double elapsed)
 {
-    int n = ct_gif_frames(v->gif);
+    int n = dtm_gif_frames(v->gif);
     if (n <= 0)
         return;
     long total = 0;
     for (int i = 0; i < n; i++)
-        total += ct_gif_delay_ms(v->gif, i);
+        total += dtm_gif_delay_ms(v->gif, i);
     if (total <= 0)
         total = 1;
     long pos = (long)(elapsed * 1000.0) % total;
     int idx = 0;
     long acc = 0;
     for (int i = 0; i < n; i++) {
-        acc += ct_gif_delay_ms(v->gif, i);
+        acc += dtm_gif_delay_ms(v->gif, i);
         if (pos < acc) {
             idx = i;
             break;
         }
     }
-    const uint8_t *rgba = ct_gif_frame(v->gif, idx);
-    int iw = ct_gif_width(v->gif), ih = ct_gif_height(v->gif);
+    const uint8_t *rgba = dtm_gif_frame(v->gif, idx);
+    int iw = dtm_gif_width(v->gif), ih = dtm_gif_height(v->gif);
     if (!rgba || iw <= 0 || ih <= 0)
         return;
     float scale = v->content.w / (float)iw;
@@ -304,9 +304,9 @@ static void draw_gif(GreetView *v, CtScene *scene, double elapsed)
     if (sy < scale)
         scale = sy;
     float dw = (float)iw * scale, dh = (float)ih * scale;
-    CtRect r = {v->content.x + (v->content.w - dw) * 0.5f,
+    DtmRect r = {v->content.x + (v->content.w - dw) * 0.5f,
                 v->content.y + (v->content.h - dh) * 0.5f, dw, dh};
-    ct_scene_image(scene, r, rgba, iw, ih, (uint64_t)(idx + 1));
+    dtm_scene_image(scene, r, rgba, iw, ih, (uint64_t)(idx + 1));
 }
 
 /* ----------------------------------------------------------------- view */
@@ -316,22 +316,22 @@ static void dismiss(GreetView *v)
     if (v->busy || !v->host->replace)
         return;
     v->busy = true;
-    CT_LOG("greeting: dismissed");
+    DTM_LOG("greeting: dismissed");
     v->host->replace(v->host->user, "terminal");
 }
 
-static void gv_destroy(CtPaneView *view)
+static void gv_destroy(DtmPaneView *view)
 {
     GreetView *v = view->impl;
     if (!v)
         return;
-    ct_gif_free(v->gif);
+    dtm_gif_free(v->gif);
     free_art(v);
     free(v);
     free(view);
 }
 
-static void gv_layout(CtPaneView *view, CtRect content, int cell_w,
+static void gv_layout(DtmPaneView *view, DtmRect content, int cell_w,
                       int cell_h)
 {
     GreetView *v = view->impl;
@@ -340,13 +340,13 @@ static void gv_layout(CtPaneView *view, CtRect content, int cell_w,
     v->ch = cell_h > 0 ? cell_h : 1;
 }
 
-static void gv_render(CtPaneView *view, CtScene *scene, const CtConfig *cfg,
+static void gv_render(DtmPaneView *view, DtmScene *scene, const DtmConfig *cfg,
                       bool focused)
 {
     (void)focused;
     GreetView *v = view->impl;
-    double elapsed = ct_now_sec() - v->t0;
-    ct_scene_clip(scene, v->content);
+    double elapsed = dtm_now_sec() - v->t0;
+    dtm_scene_clip(scene, v->content);
     if (v->gif)
         draw_gif(v, scene, elapsed);
     else if (v->nframes > 0)
@@ -354,16 +354,16 @@ static void gv_render(CtPaneView *view, CtScene *scene, const CtConfig *cfg,
 
     const char *hint = "press any key";
     float hw = (float)strlen(hint) * (float)v->cw;
-    CtColor dim = CT_RGB(122, 126, 158);
+    DtmColor dim = DTM_RGB(122, 126, 158);
     draw_string(v, scene,
                 v->content.x + (v->content.w - hw) * 0.5f,
                 v->content.y + v->content.h - (float)v->ch * 3.0f, hint, dim,
                 false);
-    ct_scene_clip(scene, (CtRect){0.0f, 0.0f, (float)scene->width,
+    dtm_scene_clip(scene, (DtmRect){0.0f, 0.0f, (float)scene->width,
                                   (float)scene->height});
 }
 
-static bool gv_key(CtPaneView *view, uint32_t keysym, uint8_t mods,
+static bool gv_key(DtmPaneView *view, uint32_t keysym, uint8_t mods,
                    bool pressed, bool repeat)
 {
     (void)mods;
@@ -391,19 +391,19 @@ static bool gv_key(CtPaneView *view, uint32_t keysym, uint8_t mods,
     return true; /* swallow the dismissing and released keys */
 }
 
-static void gv_text(CtPaneView *view, const char *utf8)
+static void gv_text(DtmPaneView *view, const char *utf8)
 {
     (void)utf8;
     dismiss(view->impl);
 }
 
-static void gv_paste(CtPaneView *view, const char *utf8)
+static void gv_paste(DtmPaneView *view, const char *utf8)
 {
     (void)utf8;
     dismiss(view->impl);
 }
 
-static void gv_mouse(CtPaneView *view, CtMouseAction action, int button,
+static void gv_mouse(DtmPaneView *view, DtmMouseAction action, int button,
                      int x, int y, uint8_t mods, int clicks)
 {
     (void)button;
@@ -411,11 +411,11 @@ static void gv_mouse(CtPaneView *view, CtMouseAction action, int button,
     (void)y;
     (void)mods;
     (void)clicks;
-    if (action == CT_MOUSE_PRESS)
+    if (action == DTM_MOUSE_PRESS)
         dismiss(view->impl);
 }
 
-static void gv_scroll(CtPaneView *view, int lines, int x, int y)
+static void gv_scroll(DtmPaneView *view, int lines, int x, int y)
 {
     (void)lines;
     (void)x;
@@ -423,7 +423,7 @@ static void gv_scroll(CtPaneView *view, int lines, int x, int y)
     dismiss(view->impl);
 }
 
-static const CtViewVtbl k_greeting_vtbl = {
+static const DtmViewVtbl k_greeting_vtbl = {
     .type = "greeting",
     .destroy = gv_destroy,
     .layout = gv_layout,
@@ -436,13 +436,13 @@ static const CtViewVtbl k_greeting_vtbl = {
     .animated = true,
 };
 
-CtPaneView *ct_view_greeting_new(CtViewHost *host, const char *arg,
-                                 const CtConfig *cfg, char *err,
+DtmPaneView *dtm_view_greeting_new(DtmViewHost *host, const char *arg,
+                                 const DtmConfig *cfg, char *err,
                                  size_t errsz)
 {
     (void)arg;
     GreetView *v = calloc(1, sizeof *v);
-    CtPaneView *view = calloc(1, sizeof *view);
+    DtmPaneView *view = calloc(1, sizeof *view);
     if (!v || !view) {
         free(v);
         free(view);
@@ -450,7 +450,7 @@ CtPaneView *ct_view_greeting_new(CtViewHost *host, const char *arg,
         return NULL;
     }
     v->host = host;
-    v->t0 = ct_now_sec();
+    v->t0 = dtm_now_sec();
     view->vt = &k_greeting_vtbl;
     view->impl = v;
     view->host = host;
@@ -461,19 +461,19 @@ CtPaneView *ct_view_greeting_new(CtViewHost *host, const char *arg,
         /* legacy config: explicit .aascii wins over the implicit gif */
         load_art(v, cfg);
         if (v->nframes > 0)
-            CT_LOG("greeting: .aascii support is deprecated; "
+            DTM_LOG("greeting: .aascii support is deprecated; "
                    "use greeting_gif");
     } else {
         const char *gifpath = explicit_gif ? cfg->greeting_gif
                                            : "assets/greeting.gif";
         char gerr[160] = {0};
-        v->gif = ct_gif_load(gifpath, gerr, sizeof gerr);
+        v->gif = dtm_gif_load(gifpath, gerr, sizeof gerr);
         if (v->gif)
-            CT_LOG("greeting: gif '%s' %dx%d, %d frame(s)", gifpath,
-                   ct_gif_width(v->gif), ct_gif_height(v->gif),
-                   ct_gif_frames(v->gif));
+            DTM_LOG("greeting: gif '%s' %dx%d, %d frame(s)", gifpath,
+                   dtm_gif_width(v->gif), dtm_gif_height(v->gif),
+                   dtm_gif_frames(v->gif));
         else if (explicit_gif)
-            CT_WARN("greeting: cannot load %s: %s", gifpath,
+            DTM_WARN("greeting: cannot load %s: %s", gifpath,
                     gerr[0] ? gerr : "error");
     }
     return view;

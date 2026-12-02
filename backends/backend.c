@@ -1,15 +1,15 @@
-#include "cterm/backend.h"
+#include "dtm/backend.h"
 
 #include <strings.h>
 #include <unistd.h>
 
-CtBackend *ct_backend_sdl_new(void);
-CtBackend *ct_backend_fbdev_new(void);
+DtmBackend *dtm_backend_sdl_new(void);
+DtmBackend *dtm_backend_fbdev_new(void);
 
-#ifdef CTERM_HAVE_DRM
-CtBackend *ct_backend_drm_new(void);
+#ifdef DTM_HAVE_DRM
+DtmBackend *dtm_backend_drm_new(void);
 #else
-static CtBackend *ct_backend_drm_new(void)
+static DtmBackend *dtm_backend_drm_new(void)
 {
     return NULL;
 }
@@ -33,29 +33,29 @@ static bool has_drm_device(void)
     return false;
 }
 
-CtBackend *ct_backend_create(const CtConfig *cfg)
+DtmBackend *dtm_backend_create(const DtmConfig *cfg)
 {
     const char *b = cfg->backend;
     if (strcasecmp(b, "fb") == 0 || strcasecmp(b, "fbdev") == 0)
-        return ct_backend_fbdev_new();
+        return dtm_backend_fbdev_new();
     if (strcasecmp(b, "dri") == 0 || strcasecmp(b, "drm") == 0)
-        return ct_backend_drm_new();
+        return dtm_backend_drm_new();
     if (strcasecmp(b, "sdl") == 0 || strcasecmp(b, "x11") == 0 ||
         strcasecmp(b, "wayland") == 0 || strcasecmp(b, "kmsdrm") == 0)
-        return ct_backend_sdl_new();
+        return dtm_backend_sdl_new();
     if (strcasecmp(b, "auto") == 0) {
         if (has_graphics_env())
-            return ct_backend_sdl_new();
-#ifdef CTERM_HAVE_DRM
+            return dtm_backend_sdl_new();
+#ifdef DTM_HAVE_DRM
         if (has_drm_device())
-            return ct_backend_drm_new();
+            return dtm_backend_drm_new();
 #endif
-        return ct_backend_fbdev_new();
+        return dtm_backend_fbdev_new();
     }
     return NULL;
 }
 
-void ct_backend_destroy(CtBackend *be)
+void dtm_backend_destroy(DtmBackend *be)
 {
     if (!be)
         return;
@@ -64,8 +64,8 @@ void ct_backend_destroy(CtBackend *be)
     free(be);
 }
 
-#ifndef CTERM_HAVE_DRM
-int ct_drm_list_displays(FILE *out)
+#ifndef DTM_HAVE_DRM
+int dtm_drm_list_displays(FILE *out)
 {
     fprintf(out, "DRM backend is not available in this build\n");
     return 0;

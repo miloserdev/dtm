@@ -1,7 +1,7 @@
-#include "cterm/app.h"
-#include "cterm/backend.h"
-#include "cterm/cef_browser.h"
-#include "cterm/config.h"
+#include "dtm/app.h"
+#include "dtm/backend.h"
+#include "dtm/cef_browser.h"
+#include "dtm/config.h"
 
 #include <getopt.h>
 #include <locale.h>
@@ -10,7 +10,7 @@ static void usage(const char *argv0)
 {
     printf("usage: %s [options]\n", argv0);
     printf("\n");
-    printf("  -c, --config PATH    path to cterm.json\n");
+    printf("  -c, --config PATH    path to dtm.json\n");
     printf("  -b, --backend NAME   auto|sdl|x11|wayland|kmsdrm|fb|dri\n");
     printf("  -d, --display NAME   DRM connector (DP-1, eDP-1, HDMI-A-1, auto)\n");
     printf("  -D, --device PATH    DRM card (/dev/dri/cardN) or framebuffer path\n");
@@ -23,7 +23,7 @@ static void usage(const char *argv0)
 int main(int argc, char **argv)
 {
     {
-        int rc = ct_cef_subprocess(argc, argv);
+        int rc = dtm_cef_subprocess(argc, argv);
         if (rc >= 0)
             return rc;
         for (int i = 1; i < argc; i++) {
@@ -80,16 +80,16 @@ int main(int argc, char **argv)
     setlocale(LC_ALL, "");
 
     if (list_displays)
-        return ct_drm_list_displays(stdout) > 0 ? 0 : 1;
+        return dtm_drm_list_displays(stdout) > 0 ? 0 : 1;
 
-    CtConfig cfg;
+    DtmConfig cfg;
     char err[512] = {0};
-    if (!ct_config_load(&cfg, path, err, sizeof err)) {
-        CT_ERR("%s", err[0] ? err : "failed to load config");
+    if (!dtm_config_load(&cfg, path, err, sizeof err)) {
+        DTM_ERR("%s", err[0] ? err : "failed to load config");
         return 1;
     }
     if (err[0])
-        CT_LOG("%s", err);
+        DTM_LOG("%s", err);
     if (backend)
         snprintf(cfg.backend, sizeof cfg.backend, "%s", backend);
     if (display)
@@ -110,7 +110,7 @@ int main(int argc, char **argv)
         cfg.display_scale = v;
     }
 
-    int rc = ct_app_run(&cfg);
-    ct_config_free(&cfg);
+    int rc = dtm_app_run(&cfg);
+    dtm_config_free(&cfg);
     return rc;
 }

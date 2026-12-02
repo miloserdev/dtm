@@ -1,16 +1,16 @@
-#ifndef CTERM_BACKEND_SOFT_RENDER_H
-#define CTERM_BACKEND_SOFT_RENDER_H
+#ifndef DTM_BACKEND_SOFT_RENDER_H
+#define DTM_BACKEND_SOFT_RENDER_H
 
-#include "cterm/backend.h"
+#include "dtm/backend.h"
 
 typedef struct {
     uint32_t *canvas;
     int w, h;
     bool have_mouse;
     int mx, my;
-} CtSoftRenderer;
+} DtmSoftRenderer;
 
 /* Rasterize a scene into an XRGB8888 canvas, one pixel per uint32. */
-void ct_soft_render(CtSoftRenderer *r, CtFont *font, const CtScene *scene);
+void dtm_soft_render(DtmSoftRenderer *r, DtmFont *font, const DtmScene *scene);
 
 #endif

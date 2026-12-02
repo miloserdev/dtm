@@ -51,7 +51,7 @@ int palette_match(const char *text, const char *query, int *pos,
   return score;
 }
 
-bool palette_is_last(const CtPaletteItem *it, const char *last) {
+bool palette_is_last(const DtmPaletteItem *it, const char *last) {
   if (!last || !*last || !it || !it->command)
     return false;
   size_t n = strlen(it->command);
@@ -64,9 +64,9 @@ bool palette_is_last(const CtPaletteItem *it, const char *last) {
 
 void palette_refilter(App *a) {
   int nitems = 0;
-  const CtPaletteItem *items = a->pal_menu
-                                   ? ct_commands_submenu(a->pal_menu, &nitems)
-                                   : ct_commands_palette(&nitems);
+  const DtmPaletteItem *items = a->pal_menu
+                                   ? dtm_commands_submenu(a->pal_menu, &nitems)
+                                   : dtm_commands_palette(&nitems);
   int count = 0;
   int scores[64];
   for (int i = 0; i < nitems && count < 64; i++) {
@@ -90,7 +90,7 @@ void palette_refilter(App *a) {
   }
   for (int i = 1; i < count && !a->pal_menu; i++) {
     if (palette_is_last(a->pal_items[i], a->last_command)) {
-      const CtPaletteItem *it = a->pal_items[i];
+      const DtmPaletteItem *it = a->pal_items[i];
       int sc = scores[i];
       for (int j = i; j > 0; j--) {
         a->pal_items[j] = a->pal_items[j - 1];
@@ -200,7 +200,7 @@ void app_palette_close(App *a) {
   a->dirty = true;
 }
 
-void app_palette_enter(App *a, const CtPaletteItem *item) {
+void app_palette_enter(App *a, const DtmPaletteItem *item) {
   if (!item || !item->submenu || !*item->submenu)
     return;
   snprintf(a->pal_menu_query, sizeof a->pal_menu_query, "%s", a->cmd_line);
@@ -250,12 +250,12 @@ void app_palette_execute_line(App *a, const char *line,
     snprintf(a->pal_saved_query, sizeof a->pal_saved_query, "%s", a->cmd_line);
   a->pal_text[0] = '\0';
 
-  CtCommandHost host = {
+  DtmCommandHost host = {
       .user = a,
       .apply = pal_host_apply,
       .output = pal_host_output,
   };
-  int rc = ct_commands_execute(&host, line);
+  int rc = dtm_commands_execute(&host, line);
   snprintf(a->last_command, sizeof a->last_command, "%s", line);
 
   if (a->pal_text[0]) {
@@ -286,8 +286,8 @@ void app_palette_execute_line(App *a, const char *line,
 }
 
 void draw_palette(App *a) {
-  CtConfig *cfg = a->cfg;
-  CtTheme *th = &cfg->theme;
+  DtmConfig *cfg = a->cfg;
+  DtmTheme *th = &cfg->theme;
   float pad = (float)cfg->padding;
   float pw = fminf(760.0f, (float)a->win_w - pad * 2.0f - 40.0f);
   if (pw < 320.0f)
@@ -322,7 +322,7 @@ void draw_palette(App *a) {
     if (body_visible < 1)
       body_visible = 1;
     int maxscroll = body_total > body_visible ? body_total - body_visible : 0;
-    body_first = ct_clampi(a->pal_text_scroll, 0, maxscroll);
+    body_first = dtm_clampi(a->pal_text_scroll, 0, maxscroll);
   } else {
     body_visible = 2;
   }
@@ -339,31 +339,31 @@ void draw_palette(App *a) {
       py = pad;
   }
 
-  CtColor bg = th->quick_bg;
-  CtColor border = th->quick_border;
-  CtColor input_bg = th->quick_input_bg;
-  CtColor fg = th->quick_fg;
-  CtColor muted = th->quick_muted;
-  CtColor sel = th->quick_sel_bg;
-  CtColor accent = th->quick_input_border;
-  CtColor match = th->quick_match;
+  DtmColor bg = th->quick_bg;
+  DtmColor border = th->quick_border;
+  DtmColor input_bg = th->quick_input_bg;
+  DtmColor fg = th->quick_fg;
+  DtmColor muted = th->quick_muted;
+  DtmColor sel = th->quick_sel_bg;
+  DtmColor accent = th->quick_input_border;
+  DtmColor match = th->quick_match;
 
-  ct_scene_rect(&a->scene, (CtRect){px + 6.0f, py + 8.0f, pw, panel_h},
+  dtm_scene_rect(&a->scene, (DtmRect){px + 6.0f, py + 8.0f, pw, panel_h},
                 th->shadow);
-  ct_scene_rect(&a->scene, (CtRect){px, py, pw, panel_h}, bg);
-  ct_scene_rect(&a->scene, (CtRect){px, py, pw, 1.0f}, border);
-  ct_scene_rect(&a->scene, (CtRect){px, py + panel_h - 1.0f, pw, 1.0f}, border);
-  ct_scene_rect(&a->scene, (CtRect){px, py, 1.0f, panel_h}, border);
-  ct_scene_rect(&a->scene, (CtRect){px + pw - 1.0f, py, 1.0f, panel_h}, border);
+  dtm_scene_rect(&a->scene, (DtmRect){px, py, pw, panel_h}, bg);
+  dtm_scene_rect(&a->scene, (DtmRect){px, py, pw, 1.0f}, border);
+  dtm_scene_rect(&a->scene, (DtmRect){px, py + panel_h - 1.0f, pw, 1.0f}, border);
+  dtm_scene_rect(&a->scene, (DtmRect){px, py, 1.0f, panel_h}, border);
+  dtm_scene_rect(&a->scene, (DtmRect){px + pw - 1.0f, py, 1.0f, panel_h}, border);
 
   float ix = px + 8.0f;
   float iy = py + 8.0f;
   float iw = pw - 16.0f;
-  ct_scene_rect(&a->scene, (CtRect){ix, iy, iw, input_h}, input_bg);
-  ct_scene_rect(&a->scene, (CtRect){ix, iy, iw, 1.0f}, accent);
-  ct_scene_rect(&a->scene, (CtRect){ix, iy + input_h - 1.0f, iw, 1.0f}, accent);
-  ct_scene_rect(&a->scene, (CtRect){ix, iy, 1.0f, input_h}, accent);
-  ct_scene_rect(&a->scene, (CtRect){ix + iw - 1.0f, iy, 1.0f, input_h}, accent);
+  dtm_scene_rect(&a->scene, (DtmRect){ix, iy, iw, input_h}, input_bg);
+  dtm_scene_rect(&a->scene, (DtmRect){ix, iy, iw, 1.0f}, accent);
+  dtm_scene_rect(&a->scene, (DtmRect){ix, iy + input_h - 1.0f, iw, 1.0f}, accent);
+  dtm_scene_rect(&a->scene, (DtmRect){ix, iy, 1.0f, input_h}, accent);
+  dtm_scene_rect(&a->scene, (DtmRect){ix + iw - 1.0f, iy, 1.0f, input_h}, accent);
 
   float icon_y = iy + (input_h - (float)a->ui_h) * 0.5f;
   float text_x = ix + 16.0f;
@@ -388,12 +388,12 @@ void draw_palette(App *a) {
                                     : "Type the name of a command to run";
       draw_text(a, &a->scene, text_x, icon_y, placeholder, muted, false);
     } else {
-      ct_scene_clip(&a->scene,
-                    (CtRect){text_x, icon_y, text_w, (float)a->ui_h});
+      dtm_scene_clip(&a->scene,
+                    (DtmRect){text_x, icon_y, text_w, (float)a->ui_h});
       draw_text(a, &a->scene, text_x, icon_y, a->cmd_line + start,
                 th->quick_input_fg, false);
-      ct_scene_clip(&a->scene,
-                    (CtRect){0.0f, 0.0f, (float)a->win_w, (float)a->win_h});
+      dtm_scene_clip(&a->scene,
+                    (DtmRect){0.0f, 0.0f, (float)a->win_w, (float)a->win_h});
     }
     float cx =
         text_x + (float)cmd_width(a, a->cmd_line + start, a->cmd_pos - start);
@@ -402,14 +402,14 @@ void draw_palette(App *a) {
     float alpha =
         0.55f +
         0.45f * (0.5f + 0.5f * cosf((float)(a->blink_phase * 2.0 * M_PI)));
-    ct_scene_rect(&a->scene, (CtRect){cx, icon_y, 2.0f, (float)a->ui_h},
-                  ct_color_alpha(accent, alpha));
+    dtm_scene_rect(&a->scene, (DtmRect){cx, icon_y, 2.0f, (float)a->ui_h},
+                  dtm_color_alpha(accent, alpha));
   }
 
   float list_y = iy + input_h + 6.0f;
-  ct_scene_rect(&a->scene, (CtRect){px, list_y - 3.0f, pw, 1.0f}, border);
+  dtm_scene_rect(&a->scene, (DtmRect){px, list_y - 3.0f, pw, 1.0f}, border);
 
-  ct_scene_clip(&a->scene, (CtRect){px + 6.0f, list_y, pw - 12.0f,
+  dtm_scene_clip(&a->scene, (DtmRect){px + 6.0f, list_y, pw - 12.0f,
                                     (float)body_visible * row_h});
 
   if (cmd_mode) {
@@ -417,11 +417,11 @@ void draw_palette(App *a) {
       int idx = body_first + row;
       if (idx >= a->pal_count)
         break;
-      const CtPaletteItem *it = a->pal_items[idx];
+      const DtmPaletteItem *it = a->pal_items[idx];
       float ry = list_y + (float)row * row_h;
       bool selected = idx == a->pal_sel;
       if (selected)
-        ct_scene_rect(&a->scene, (CtRect){px + 8.0f, ry, pw - 16.0f, row_h},
+        dtm_scene_rect(&a->scene, (DtmRect){px + 8.0f, ry, pw - 16.0f, row_h},
                       sel);
 
       char label[220];
@@ -434,14 +434,14 @@ void draw_palette(App *a) {
       int npos = 0;
       palette_match(label, a->cmd_line, pos, 64, &npos);
       float ty = ry + (row_h - (float)a->ui_h) * 0.5f;
-      CtColor row_fg = selected ? th->quick_sel_fg : fg;
-      CtColor row_hl = selected ? th->quick_match_sel : match;
+      DtmColor row_fg = selected ? th->quick_sel_fg : fg;
+      DtmColor row_hl = selected ? th->quick_match_sel : match;
       draw_text_hl(a, &a->scene, px + 16.0f, ty, label, row_fg, row_hl, pos,
                    npos);
 
       if (it->action && *it->action) {
         const char *key =
-            ct_keys_key_for_action(&a->keys, CT_MODE_NORMAL, it->action);
+            dtm_keys_key_for_action(&a->keys, DTM_MODE_NORMAL, it->action);
         if (key) {
           char hint[96];
           fmt_key_hint(key, hint, sizeof hint);
@@ -488,43 +488,43 @@ void draw_palette(App *a) {
       draw_text(a, &a->scene, px + 16.0f, list_y + 2.0f, "(empty)", muted,
                 false);
   }
-  ct_scene_clip(&a->scene,
-                (CtRect){0.0f, 0.0f, (float)a->win_w, (float)a->win_h});
+  dtm_scene_clip(&a->scene,
+                (DtmRect){0.0f, 0.0f, (float)a->win_w, (float)a->win_h});
 
   float list_h = (float)body_visible * row_h;
   if (cmd_mode && a->pal_count > body_visible) {
     float track_y = list_y;
-    ct_scene_rect(&a->scene, (CtRect){px + pw - 8.0f, track_y, 3.0f, list_h},
-                  ct_color_alpha(muted, 0.25f));
+    dtm_scene_rect(&a->scene, (DtmRect){px + pw - 8.0f, track_y, 3.0f, list_h},
+                  dtm_color_alpha(muted, 0.25f));
     float thumb_h = list_h * (float)body_visible / (float)a->pal_count;
     if (thumb_h < 12.0f)
       thumb_h = 12.0f;
     float thumb_y = track_y + (list_h - thumb_h) * (float)body_first /
                                   (float)(a->pal_count - body_visible);
-    ct_scene_rect(&a->scene, (CtRect){px + pw - 8.0f, thumb_y, 3.0f, thumb_h},
-                  ct_color_alpha(muted, 0.65f));
+    dtm_scene_rect(&a->scene, (DtmRect){px + pw - 8.0f, thumb_y, 3.0f, thumb_h},
+                  dtm_color_alpha(muted, 0.65f));
   } else if (text_mode && body_total > body_visible) {
-    ct_scene_rect(&a->scene, (CtRect){px + pw - 8.0f, list_y, 3.0f, list_h},
-                  ct_color_alpha(muted, 0.25f));
+    dtm_scene_rect(&a->scene, (DtmRect){px + pw - 8.0f, list_y, 3.0f, list_h},
+                  dtm_color_alpha(muted, 0.25f));
     float thumb_h = list_h * (float)body_visible / (float)body_total;
     if (thumb_h < 12.0f)
       thumb_h = 12.0f;
     float thumb_y = list_y + (list_h - thumb_h) * (float)body_first /
                                  (float)(body_total - body_visible);
-    ct_scene_rect(&a->scene, (CtRect){px + pw - 8.0f, thumb_y, 3.0f, thumb_h},
-                  ct_color_alpha(muted, 0.65f));
+    dtm_scene_rect(&a->scene, (DtmRect){px + pw - 8.0f, thumb_y, 3.0f, thumb_h},
+                  dtm_color_alpha(muted, 0.65f));
   }
 
   float fy = list_y + list_h + 4.0f;
   if (cmd_mode) {
     float dy = fy;
     if (a->pal_count > 0) {
-      const CtPaletteItem *it = a->pal_items[a->pal_sel];
-      ct_scene_clip(&a->scene, (CtRect){px + 10.0f, dy, pw - 20.0f, detail_h});
+      const DtmPaletteItem *it = a->pal_items[a->pal_sel];
+      dtm_scene_clip(&a->scene, (DtmRect){px + 10.0f, dy, pw - 20.0f, detail_h});
       draw_text(a, &a->scene, px + 16.0f, dy + 1.0f,
                 it->description ? it->description : "", muted, false);
-      ct_scene_clip(&a->scene,
-                    (CtRect){0.0f, 0.0f, (float)a->win_w, (float)a->win_h});
+      dtm_scene_clip(&a->scene,
+                    (DtmRect){0.0f, 0.0f, (float)a->win_w, (float)a->win_h});
     }
     fy += detail_h;
   }
@@ -557,7 +557,7 @@ void app_palette_run(App *a) {
   if (a->pal_mode != PAL_COMMANDS)
     return;
   if (a->pal_count > 0) {
-    const CtPaletteItem *it = a->pal_items[a->pal_sel];
+    const DtmPaletteItem *it = a->pal_items[a->pal_sel];
     if (it->submenu && *it->submenu) {
       app_palette_enter(a, it);
       return;

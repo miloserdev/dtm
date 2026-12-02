@@ -11,8 +11,8 @@ endif()
 
 add_compile_definitions(_GNU_SOURCE)
 add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers)
-option(CTERM_SANITIZE "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
-if(CTERM_SANITIZE)
+option(DTM_SANITIZE "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+if(DTM_SANITIZE)
     add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer
                         -fno-sanitize-recover=all)
     add_link_options(-fsanitize=address,undefined)
@@ -50,7 +50,7 @@ if(NOT EXISTS "${ARGS_DISPATCHER_DIR}/args.h")
     message(FATAL_ERROR "args_dispatcher not found at ${ARGS_DISPATCHER_DIR}")
 endif()
 
-set(CTERM_CORE_SRC
+set(DTM_CORE_SRC
     src/config.c
     src/theme.c
     src/grid.c
@@ -76,23 +76,23 @@ set(CTERM_CORE_SRC
     src/commands.c
 )
 
-add_library(cterm_core STATIC ${CTERM_CORE_SRC})
-target_include_directories(cterm_core PUBLIC include)
+add_library(dtm_core STATIC ${DTM_CORE_SRC})
+target_include_directories(dtm_core PUBLIC include)
 if(GIFLIB_FOUND)
-    target_compile_definitions(cterm_core PUBLIC CTERM_HAVE_GIF)
+    target_compile_definitions(dtm_core PUBLIC DTM_HAVE_GIF)
     if(TARGET PkgConfig::GIFLIB)
-        target_link_libraries(cterm_core PRIVATE PkgConfig::GIFLIB)
+        target_link_libraries(dtm_core PRIVATE PkgConfig::GIFLIB)
     else()
-        target_include_directories(cterm_core PRIVATE ${GIF_INCLUDE_DIR})
-        target_link_libraries(cterm_core PRIVATE ${GIF_LIBRARY})
+        target_include_directories(dtm_core PRIVATE ${GIF_INCLUDE_DIR})
+        target_link_libraries(dtm_core PRIVATE ${GIF_LIBRARY})
     endif()
 endif()
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cef/include/capi/cef_base_capi.h)
-    target_compile_definitions(cterm_core PRIVATE CTERM_HAVE_CEF)
-    target_include_directories(cterm_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cef)
+    target_compile_definitions(dtm_core PRIVATE DTM_HAVE_CEF)
+    target_include_directories(dtm_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cef)
 endif()
-target_include_directories(cterm_core PRIVATE ${ARGS_DISPATCHER_DIR})
-target_link_libraries(cterm_core PUBLIC
+target_include_directories(dtm_core PRIVATE ${ARGS_DISPATCHER_DIR})
+target_link_libraries(dtm_core PUBLIC
     Threads::Threads
     ${CMAKE_DL_LIBS}
     PkgConfig::CJSON
@@ -105,8 +105,8 @@ target_link_libraries(cterm_core PUBLIC
     util
 )
 
-set(CTERM_EXTRA_SRC)
-set(CTERM_PROTO_INCLUDE)
+set(DTM_EXTRA_SRC)
+set(DTM_PROTO_INCLUDE)
 if(WAYLAND_CLIENT_FOUND AND WAYLAND_SCANNER_EXE)
     set(BLUR_XML ${CMAKE_CURRENT_SOURCE_DIR}/protocols/org-kde-kwin-blur.xml)
     set(BLUR_HDR ${CMAKE_CURRENT_BINARY_DIR}/org-kde-kwin-blur-client-protocol.h)
@@ -134,13 +134,13 @@ if(WAYLAND_CLIENT_FOUND AND WAYLAND_SCANNER_EXE)
         COMMAND ${WAYLAND_SCANNER_EXE} private-code ${BG_XML} ${BG_SRC}
         DEPENDS ${BG_XML}
         VERBATIM)
-    set(CTERM_EXTRA_SRC ${BLUR_HDR} ${BLUR_SRC} ${BG_HDR} ${BG_SRC})
-    set(CTERM_PROTO_INCLUDE ${CMAKE_CURRENT_BINARY_DIR})
+    set(DTM_EXTRA_SRC ${BLUR_HDR} ${BLUR_SRC} ${BG_HDR} ${BG_SRC})
+    set(DTM_PROTO_INCLUDE ${CMAKE_CURRENT_BINARY_DIR})
 endif()
 
-set(CTERM_DRM_SRC)
+set(DTM_DRM_SRC)
 if(DRM_FOUND)
-    set(CTERM_DRM_SRC backends/drm/backend_drm.c)
+    set(DTM_DRM_SRC backends/drm/backend_drm.c)
 endif()
 
 if(GIFLIB_FOUND)
@@ -155,7 +155,7 @@ else()
     message(STATUS "giflib not found: gif2aascii tool disabled")
 endif()
 
-add_executable(cterm
+add_executable(dtm
     src/main.c
     src/app/app.c
     src/app/app_panes.c
@@ -171,54 +171,53 @@ add_executable(cterm
     backends/sdl/backend_sdl.c
     backends/fbdev/backend_fbdev.c
     input/linux_input.c
-    ${CTERM_DRM_SRC}
-    ${CTERM_EXTRA_SRC}
+    ${DTM_DRM_SRC}
+    ${DTM_EXTRA_SRC}
 )
-set_target_properties(cterm PROPERTIES OUTPUT_NAME dtm)
-target_link_libraries(cterm PRIVATE cterm_core PkgConfig::SDL3 PkgConfig::LIBINPUT PkgConfig::LIBUDEV ${CMAKE_DL_LIBS})
-target_include_directories(cterm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/backends)
+target_link_libraries(dtm PRIVATE dtm_core PkgConfig::SDL3 PkgConfig::LIBINPUT PkgConfig::LIBUDEV ${CMAKE_DL_LIBS})
+target_include_directories(dtm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/backends)
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cef/include/capi/cef_base_capi.h)
-    target_compile_definitions(cterm PRIVATE CTERM_HAVE_CEF)
-    target_include_directories(cterm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cef)
+    target_compile_definitions(dtm PRIVATE DTM_HAVE_CEF)
+    target_include_directories(dtm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cef)
 endif()
 if(DRM_FOUND)
-    target_compile_definitions(cterm PRIVATE CTERM_HAVE_DRM)
-    target_link_libraries(cterm PRIVATE PkgConfig::DRM)
+    target_compile_definitions(dtm PRIVATE DTM_HAVE_DRM)
+    target_link_libraries(dtm PRIVATE PkgConfig::DRM)
 endif()
 if(WAYLAND_CLIENT_FOUND AND WAYLAND_SCANNER_EXE)
-    target_compile_definitions(cterm PRIVATE CTERM_HAVE_KDE_BLUR)
-    target_include_directories(cterm PRIVATE ${CTERM_PROTO_INCLUDE})
-    target_link_libraries(cterm PRIVATE PkgConfig::WAYLAND_CLIENT)
+    target_compile_definitions(dtm PRIVATE DTM_HAVE_KDE_BLUR)
+    target_include_directories(dtm PRIVATE ${DTM_PROTO_INCLUDE})
+    target_link_libraries(dtm PRIVATE PkgConfig::WAYLAND_CLIENT)
 endif()
 
 enable_testing()
 
 add_executable(test_term tests/test_term.c)
-target_link_libraries(test_term PRIVATE cterm_core)
+target_link_libraries(test_term PRIVATE dtm_core)
 add_test(NAME term COMMAND test_term)
 
 add_executable(test_config tests/test_config.c)
-target_link_libraries(test_config PRIVATE cterm_core)
-add_test(NAME config COMMAND test_config ${CMAKE_SOURCE_DIR}/configs/cterm.json)
+target_link_libraries(test_config PRIVATE dtm_core)
+add_test(NAME config COMMAND test_config ${CMAKE_SOURCE_DIR}/configs/dtm.json)
 
 add_executable(test_layout tests/test_layout.c)
-target_link_libraries(test_layout PRIVATE cterm_core)
+target_link_libraries(test_layout PRIVATE dtm_core)
 add_test(NAME layout COMMAND test_layout)
 
 add_executable(test_keys tests/test_keys.c)
-target_link_libraries(test_keys PRIVATE cterm_core)
+target_link_libraries(test_keys PRIVATE dtm_core)
 add_test(NAME keys COMMAND test_keys)
 
 add_executable(test_view tests/test_view.c)
-target_link_libraries(test_view PRIVATE cterm_core)
+target_link_libraries(test_view PRIVATE dtm_core)
 add_test(NAME view COMMAND test_view /usr/share/pixmaps/com.visualstudio.code.oss.png)
 
 add_executable(test_commands tests/test_commands.c)
-target_link_libraries(test_commands PRIVATE cterm_core)
+target_link_libraries(test_commands PRIVATE dtm_core)
 add_test(NAME commands COMMAND test_commands)
 
 add_executable(test_font tests/test_font.c)
-target_link_libraries(test_font PRIVATE cterm_core)
+target_link_libraries(test_font PRIVATE dtm_core)
 add_test(NAME font COMMAND test_font)
 
 add_executable(test_fb_convert tests/test_fb_convert.c)
@@ -227,11 +226,11 @@ add_test(NAME fb_convert COMMAND test_fb_convert)
 
 add_executable(test_soft_render tests/test_soft_render.c backends/soft_render.c)
 target_include_directories(test_soft_render PRIVATE backends)
-target_link_libraries(test_soft_render PRIVATE cterm_core)
+target_link_libraries(test_soft_render PRIVATE dtm_core)
 add_test(NAME soft_render COMMAND test_soft_render)
 
 add_executable(test_theme tests/test_theme.c)
-target_link_libraries(test_theme PRIVATE cterm_core)
+target_link_libraries(test_theme PRIVATE dtm_core)
 add_test(NAME theme COMMAND test_theme
     ${CMAKE_SOURCE_DIR}/configs/themes/vscode-dark-theme.json
     ${CMAKE_SOURCE_DIR}/configs/themes/vscode-light-theme.json)

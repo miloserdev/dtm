@@ -1,6 +1,6 @@
 {
   "$schema": "vscode://schemas/color-theme",
-  "name": "VSCode Light (cterm)",
+  "name": "VSCode Light (dtm)",
   "include": "./light_modern.json",
   "type": "light",
   "colors": {

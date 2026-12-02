@@ -1,6 +1,6 @@
 #include "app_internal.h"
 
-#include "cterm/cef_browser.h"
+#include "dtm/cef_browser.h"
 
 static volatile sig_atomic_t g_quit;
 
@@ -33,7 +33,7 @@ void app_animate(App *a, double now) {
   bool visible = false;
   if (!rt->view->vt->cursor_info(rt->view, &row, &col, &style, &visible))
     return;
-  CtPane *p = rt->pane;
+  DtmPane *p = rt->pane;
   float tx = p->content.x + (float)col * (float)a->cell_w;
   float ty = p->content.y + (float)row * (float)a->cell_h;
   if (!a->cur_init) {
@@ -42,7 +42,7 @@ void app_animate(App *a, double now) {
     a->cur_init = true;
   }
   float k =
-      a->cfg->cursor_smooth ? ct_clampf((float)(dt * 26.0), 0.0f, 1.0f) : 1.0f;
+      a->cfg->cursor_smooth ? dtm_clampf((float)(dt * 26.0), 0.0f, 1.0f) : 1.0f;
   float old_x = a->cur_x, old_y = a->cur_y;
   a->cur_x += (tx - a->cur_x) * k;
   a->cur_y += (ty - a->cur_y) * k;
@@ -56,18 +56,18 @@ void app_animate(App *a, double now) {
   }
 }
 
-bool app_init(App *a, CtConfig *cfg) {
+bool app_init(App *a, DtmConfig *cfg) {
   memset(a, 0, sizeof *a);
   a->cfg = cfg;
-  a->start_time = ct_now_sec();
-  a->mode = CT_MODE_NORMAL;
-  ct_layout_init(&a->layout);
-  ct_scene_init(&a->scene);
-  ct_views_init();
+  a->start_time = dtm_now_sec();
+  a->mode = DTM_MODE_NORMAL;
+  dtm_layout_init(&a->layout);
+  dtm_scene_init(&a->scene);
+  dtm_views_init();
   app_load_themes(a);
   app_set_theme(a, cfg->theme_dark);
 
-  a->be = ct_backend_create(cfg);
+  a->be = dtm_backend_create(cfg);
   if (!a->be) {
     snprintf(a->err, sizeof a->err, "unknown backend '%s'", cfg->backend);
     return false;
@@ -75,9 +75,9 @@ bool app_init(App *a, CtConfig *cfg) {
   if (!a->be->init(a->be, cfg, a->err, sizeof a->err))
     return false;
 
-  ct_cef_set_config(cfg);
-  a->tty_keys = a->be->own_input || getenv("CTERM_TTY_KEYS") != NULL;
-  ct_keys_init(&a->keys, cfg, a->tty_keys);
+  dtm_cef_set_config(cfg);
+  a->tty_keys = a->be->own_input || getenv("DTM_TTY_KEYS") != NULL;
+  dtm_keys_init(&a->keys, cfg, a->tty_keys);
 
   if (!app_fonts_load(a, a->err, sizeof a->err))
     return false;
@@ -96,35 +96,35 @@ bool app_init(App *a, CtConfig *cfg) {
     return false;
   }
 
-  const char *demo = getenv("CTERM_DEMO");
+  const char *demo = getenv("DTM_DEMO");
   if (demo && *demo) {
-    CtTab *t2 = spawn_tab(a);
+    DtmTab *t2 = spawn_tab(a);
     if (t2) {
       snprintf(t2->title, sizeof t2->title, "split demo");
-      app_split_pane(a, t2, t2->active, CT_SPLIT_X, NULL);
+      app_split_pane(a, t2, t2->active, DTM_SPLIT_X, NULL);
     }
-    CtTab *t3 = spawn_tab(a);
+    DtmTab *t3 = spawn_tab(a);
     if (t3)
       snprintf(t3->title, sizeof t3->title, "third tab");
-    if (getenv("CTERM_DEMO_BELL")) {
+    if (getenv("DTM_DEMO_BELL")) {
       if (t2)
         t2->bell = true;
       if (t3)
         t3->activity = true;
     }
     if (t2) {
-      int idx = ct_layout_tab_index(&a->layout, t2);
-      ct_layout_tab_select(&a->layout, idx);
+      int idx = dtm_layout_tab_index(&a->layout, t2);
+      dtm_layout_tab_select(&a->layout, idx);
     }
   }
 
-  const char *demo_image = getenv("CTERM_DEMO_IMAGE");
+  const char *demo_image = getenv("DTM_DEMO_IMAGE");
   if (demo_image && *demo_image) {
     char spec[768];
     snprintf(spec, sizeof spec, "image:%s", demo_image);
-    CtTab *tab = ct_layout_active(&a->layout);
+    DtmTab *tab = dtm_layout_active(&a->layout);
     if (!tab || !tab->active ||
-        !app_split_pane(a, tab, tab->active, CT_SPLIT_X, spec))
+        !app_split_pane(a, tab, tab->active, DTM_SPLIT_X, spec))
       spawn_tab_spec(a, spec);
   }
 
@@ -135,22 +135,22 @@ bool app_init(App *a, CtConfig *cfg) {
   app_selftest_manypanes(a);
   app_selftest_cef2(a);
 
-  const char *selftest_cmd = getenv("CTERM_SELFTEST_CMD");
+  const char *selftest_cmd = getenv("DTM_SELFTEST_CMD");
   if (selftest_cmd && *selftest_cmd) {
     app_palette_open(a);
     app_palette_execute_line(a, selftest_cmd, selftest_cmd, NULL);
-    CT_LOG("selftest: command '%s'", selftest_cmd);
+    DTM_LOG("selftest: command '%s'", selftest_cmd);
   }
-  const char *demo_cmd = getenv("CTERM_DEMO_CMD");
+  const char *demo_cmd = getenv("DTM_DEMO_CMD");
   if (demo_cmd && *demo_cmd) {
     app_palette_open(a);
     app_cmd_insert_text(a, demo_cmd);
-    const char *tab = getenv("CTERM_DEMO_TAB");
+    const char *tab = getenv("DTM_DEMO_TAB");
     if (tab && *tab) {
       int reps = atoi(tab);
-      CtInputEvent kev;
+      DtmInputEvent kev;
       memset(&kev, 0, sizeof kev);
-      kev.type = CT_INPUT_KEY;
+      kev.type = DTM_INPUT_KEY;
       kev.pressed = true;
       kev.key = XKB_KEY_Tab;
       app_cmd_key(a, &kev);
@@ -161,33 +161,33 @@ bool app_init(App *a, CtConfig *cfg) {
     }
   }
 
-  const char *selftest_palette = getenv("CTERM_SELFTEST_PALETTE");
+  const char *selftest_palette = getenv("DTM_SELFTEST_PALETTE");
   if (selftest_palette) {
     app_palette_open(a);
     if (*selftest_palette)
       app_cmd_insert_text(a, selftest_palette);
-    CT_LOG("selftest palette: q=[%s] count=%d first=[%s:%s] sel=%d",
+    DTM_LOG("selftest palette: q=[%s] count=%d first=[%s:%s] sel=%d",
            a->cmd_line, a->pal_count,
            a->pal_count ? a->pal_items[0]->category : "",
            a->pal_count ? a->pal_items[0]->label : "", a->pal_sel);
-    CtInputEvent kev;
+    DtmInputEvent kev;
     memset(&kev, 0, sizeof kev);
-    kev.type = CT_INPUT_KEY;
+    kev.type = DTM_INPUT_KEY;
     kev.pressed = true;
     kev.key = XKB_KEY_Down;
     app_cmd_key(a, &kev);
     if (a->pal_count > 0)
-      CT_LOG("selftest palette nav: sel=%d item=[%s:%s]", a->pal_sel,
+      DTM_LOG("selftest palette nav: sel=%d item=[%s:%s]", a->pal_sel,
              a->pal_items[a->pal_sel]->category,
              a->pal_items[a->pal_sel]->label);
-    if (getenv("CTERM_SELFTEST_PALETTE_RUN")) {
-      CtInputEvent enter;
+    if (getenv("DTM_SELFTEST_PALETTE_RUN")) {
+      DtmInputEvent enter;
       memset(&enter, 0, sizeof enter);
-      enter.type = CT_INPUT_KEY;
+      enter.type = DTM_INPUT_KEY;
       enter.pressed = true;
       enter.key = XKB_KEY_Return;
       app_cmd_key(a, &enter);
-      CT_LOG("selftest palette run: palette=%d mode=%d line=[%s] text=[%s]",
+      DTM_LOG("selftest palette run: palette=%d mode=%d line=[%s] text=[%s]",
              a->palette_active, a->pal_mode, a->cmd_line, a->pal_text);
       if (a->cmd_active)
         app_palette_close(a);
@@ -196,7 +196,7 @@ bool app_init(App *a, CtConfig *cfg) {
     }
   }
 
-  const char *demo_palette = getenv("CTERM_DEMO_PALETTE");
+  const char *demo_palette = getenv("DTM_DEMO_PALETTE");
   if (demo_palette) {
     app_palette_open(a);
     if (*demo_palette)
@@ -204,7 +204,7 @@ bool app_init(App *a, CtConfig *cfg) {
   }
 
   a->marquee_hold = 1.0;
-  a->last_frame = ct_now_sec();
+  a->last_frame = dtm_now_sec();
   a->running = true;
   a->dirty = true;
   return true;
@@ -214,13 +214,13 @@ void app_shutdown(App *a) {
   if (a->be)
     app_capture_mouse(a, false);
   int total = app_total_panes(a);
-  CtPane **stack = malloc(total ? (size_t)total * sizeof *stack : sizeof *stack);
+  DtmPane **stack = malloc(total ? (size_t)total * sizeof *stack : sizeof *stack);
   for (int i = 0; i < a->layout.ntabs && stack; i++) {
     int sp = 0;
     if (a->layout.tabs[i]->root)
       stack[sp++] = a->layout.tabs[i]->root;
     while (sp > 0) {
-      CtPane *p = stack[--sp];
+      DtmPane *p = stack[--sp];
       if (p->leaf) {
         if (p->data) {
           app_free_rt(a, p->data);
@@ -235,25 +235,25 @@ void app_shutdown(App *a) {
     }
   }
   free(stack);
-  ct_layout_free(&a->layout);
-  ct_keys_free(&a->keys);
-  ct_scene_free(&a->scene);
+  dtm_layout_free(&a->layout);
+  dtm_keys_free(&a->keys);
+  dtm_scene_free(&a->scene);
   if (a->be)
-    ct_backend_destroy(a->be);
+    dtm_backend_destroy(a->be);
   if (a->font)
-    ct_font_destroy(a->font);
+    dtm_font_destroy(a->font);
   if (a->ui_font)
-    ct_font_destroy(a->ui_font);
-  ct_font_global_fini();
+    dtm_font_destroy(a->ui_font);
+  dtm_font_global_fini();
   a->be = NULL;
   a->font = NULL;
   a->ui_font = NULL;
 }
 
-int ct_app_run(CtConfig *cfg) {
+int dtm_app_run(DtmConfig *cfg) {
   App app;
   if (!app_init(&app, cfg)) {
-    CT_ERR("%s", app.err[0] ? app.err : "initialization failed");
+    DTM_ERR("%s", app.err[0] ? app.err : "initialization failed");
     app_shutdown(&app);
     return 1;
   }
@@ -267,12 +267,12 @@ int ct_app_run(CtConfig *cfg) {
   int wait_ms = 16;
 
   while (app.running && !g_quit) {
-#ifdef CTERM_HAVE_CEF
-    ct_cef_pump();
+#ifdef DTM_HAVE_CEF
+    dtm_cef_pump();
 #endif
     app.be->wait(app.be, wait_ms);
 
-    CtInputEvent evs[64];
+    DtmInputEvent evs[64];
     int n = app.be->poll_input(app.be, evs, 64);
     for (int i = 0; i < n; i++)
       app_handle_input(&app, &evs[i]);
@@ -289,28 +289,28 @@ int ct_app_run(CtConfig *cfg) {
       app.dirty = true;
     }
 
-    double now = ct_now_sec();
+    double now = dtm_now_sec();
     app_animate(&app, now);
 
-    uint64_t now_ms = ct_now_ms();
+    uint64_t now_ms = dtm_now_ms();
     if (now_ms - app.last_cfg_check > 250) {
       app.last_cfg_check = now_ms;
-      if (ct_config_changed(cfg)) {
+      if (dtm_config_changed(cfg)) {
         char err[320] = {0};
-        bool ok = ct_config_reload(cfg, err, sizeof err);
+        bool ok = dtm_config_reload(cfg, err, sizeof err);
         bool font_ok = true;
         if (!ok) {
-          CT_WARN("config reload failed: %s", err);
+          DTM_WARN("config reload failed: %s", err);
           snprintf(app.status_msg, sizeof app.status_msg, "config error: %s",
                    err);
-          ct_config_reset_fallback(cfg);
+          dtm_config_reset_fallback(cfg);
         }
-        ct_keys_free(&app.keys);
-        ct_keys_init(&app.keys, cfg, app.tty_keys);
+        dtm_keys_free(&app.keys);
+        dtm_keys_init(&app.keys, cfg, app.tty_keys);
         app_load_themes(&app);
         app_set_theme(&app, cfg->theme_dark);
         if (!app_fonts_load(&app, err, sizeof err)) {
-          CT_WARN("font reload failed: %s", err);
+          DTM_WARN("font reload failed: %s", err);
           font_ok = false;
           snprintf(app.status_msg, sizeof app.status_msg, "font error: %s",
                    err);
@@ -323,7 +323,7 @@ int ct_app_run(CtConfig *cfg) {
         app.dirty = true;
         if (ok && font_ok) {
           app.status_msg[0] = '\0';
-          CT_LOG("config reloaded");
+          DTM_LOG("config reloaded");
         }
       }
     }
@@ -332,7 +332,7 @@ int ct_app_run(CtConfig *cfg) {
                     cfg->status_animation || cfg->tab_marquee ||
                     cfg->cursor_trail;
     {
-      CtTab *at = ct_layout_active(&app.layout);
+      DtmTab *at = dtm_layout_active(&app.layout);
       PaneRt *art = at && at->active ? at->active->data : NULL;
       if (art && art->view && art->view->vt->animated)
         animated = true;
@@ -356,8 +356,8 @@ int ct_app_run(CtConfig *cfg) {
     }
   }
 
-#ifdef CTERM_HAVE_CEF
-  ct_cef_shutdown();
+#ifdef DTM_HAVE_CEF
+  dtm_cef_shutdown();
 #endif
   app_shutdown(&app);
   return 0;

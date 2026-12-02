@@ -1,9 +1,9 @@
-#include "cterm/anim_gif.h"
+#include "dtm/anim_gif.h"
 
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef CTERM_HAVE_GIF
+#ifdef DTM_HAVE_GIF
 
 #include <gif_lib.h>
 
@@ -14,13 +14,13 @@ typedef struct {
     unsigned char r, g, b;
 } Rgb;
 
-struct CtGifAnim {
+struct DtmGifAnim {
     int w, h, nframes;
     uint8_t **frames; /* RGBA8888 */
     uint16_t *delays; /* ms */
 };
 
-CtGifAnim *ct_gif_load(const char *path, char *err, size_t errsz)
+DtmGifAnim *dtm_gif_load(const char *path, char *err, size_t errsz)
 {
     int gerr = 0;
     GifFileType *gif = DGifOpenFileName(path, &gerr);
@@ -48,7 +48,7 @@ CtGifAnim *ct_gif_load(const char *path, char *err, size_t errsz)
         return NULL;
     }
 
-    CtGifAnim *g = calloc(1, sizeof *g);
+    DtmGifAnim *g = calloc(1, sizeof *g);
     Rgb *canvas = calloc((size_t)gw * (size_t)gh, sizeof *canvas);
     int *pdisp = calloc((size_t)gif->ImageCount, sizeof *pdisp);
     int *pl = calloc((size_t)gif->ImageCount, sizeof *pl);
@@ -150,7 +150,7 @@ fail:
     free(ph);
     DGifCloseFile(gif, NULL);
     if (!g || g->nframes <= 0) {
-        ct_gif_free(g);
+        dtm_gif_free(g);
         if (err[0] == '\0')
             snprintf(err, errsz, "no frames decoded");
         return NULL;
@@ -158,7 +158,7 @@ fail:
     return g;
 }
 
-void ct_gif_free(CtGifAnim *g)
+void dtm_gif_free(DtmGifAnim *g)
 {
     if (!g)
         return;
@@ -171,48 +171,48 @@ void ct_gif_free(CtGifAnim *g)
     free(g);
 }
 
-int ct_gif_width(const CtGifAnim *g) { return g ? g->w : 0; }
-int ct_gif_height(const CtGifAnim *g) { return g ? g->h : 0; }
-int ct_gif_frames(const CtGifAnim *g) { return g ? g->nframes : 0; }
+int dtm_gif_width(const DtmGifAnim *g) { return g ? g->w : 0; }
+int dtm_gif_height(const DtmGifAnim *g) { return g ? g->h : 0; }
+int dtm_gif_frames(const DtmGifAnim *g) { return g ? g->nframes : 0; }
 
-const uint8_t *ct_gif_frame(const CtGifAnim *g, int idx)
+const uint8_t *dtm_gif_frame(const DtmGifAnim *g, int idx)
 {
     if (!g || idx < 0 || idx >= g->nframes)
         return NULL;
     return g->frames[idx];
 }
 
-int ct_gif_delay_ms(const CtGifAnim *g, int idx)
+int dtm_gif_delay_ms(const DtmGifAnim *g, int idx)
 {
     if (!g || idx < 0 || idx >= g->nframes)
         return 100;
     return g->delays[idx];
 }
 
-#else /* !CTERM_HAVE_GIF */
+#else /* !DTM_HAVE_GIF */
 
-CtGifAnim *ct_gif_load(const char *path, char *err, size_t errsz)
+DtmGifAnim *dtm_gif_load(const char *path, char *err, size_t errsz)
 {
     (void)path;
     snprintf(err, errsz, "gif support not compiled in (giflib missing)");
     return NULL;
 }
 
-void ct_gif_free(CtGifAnim *g) { (void)g; }
-int ct_gif_width(const CtGifAnim *g) { (void)g; return 0; }
-int ct_gif_height(const CtGifAnim *g) { (void)g; return 0; }
-int ct_gif_frames(const CtGifAnim *g) { (void)g; return 0; }
-const uint8_t *ct_gif_frame(const CtGifAnim *g, int idx)
+void dtm_gif_free(DtmGifAnim *g) { (void)g; }
+int dtm_gif_width(const DtmGifAnim *g) { (void)g; return 0; }
+int dtm_gif_height(const DtmGifAnim *g) { (void)g; return 0; }
+int dtm_gif_frames(const DtmGifAnim *g) { (void)g; return 0; }
+const uint8_t *dtm_gif_frame(const DtmGifAnim *g, int idx)
 {
     (void)g;
     (void)idx;
     return NULL;
 }
-int ct_gif_delay_ms(const CtGifAnim *g, int idx)
+int dtm_gif_delay_ms(const DtmGifAnim *g, int idx)
 {
     (void)g;
     (void)idx;
     return 100;
 }
 
-#endif /* CTERM_HAVE_GIF */
+#endif /* DTM_HAVE_GIF */

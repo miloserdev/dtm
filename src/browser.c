@@ -1,7 +1,7 @@
-#include "cterm/browser.h"
-#include "cterm/keymap.h"
+#include "dtm/browser.h"
+#include "dtm/keymap.h"
 
-#include "cterm/pane.h"
+#include "dtm/pane.h"
 
 #include <cjson/cJSON.h>
 #include <jpeglib.h>
@@ -39,8 +39,8 @@ enum {
     ST_RUN,      /* session attached, screencast running */
 };
 
-struct CtBrowser {
-    CtBrowserCallbacks cb;
+struct DtmBrowser {
+    DtmBrowserCallbacks cb;
     void *user;
 
     pid_t pid;
@@ -84,10 +84,10 @@ struct CtBrowser {
 static int cdp_mods(uint8_t mods)
 {
     int m = 0;
-    if (mods & CT_MOD_ALT) m |= 1;
-    if (mods & CT_MOD_CTRL) m |= 2;
-    if (mods & CT_MOD_SUPER) m |= 4;
-    if (mods & CT_MOD_SHIFT) m |= 8;
+    if (mods & DTM_MOD_ALT) m |= 1;
+    if (mods & DTM_MOD_CTRL) m |= 2;
+    if (mods & DTM_MOD_SUPER) m |= 4;
+    if (mods & DTM_MOD_SHIFT) m |= 8;
     return m;
 }
 
@@ -200,9 +200,9 @@ static bool jpeg_to_rgba(const uint8_t *data, size_t len, uint8_t **out,
 
 /* ----------------------------------------------------------- websocket io */
 
-static void flush_send(CtBrowser *b);
+static void flush_send(DtmBrowser *b);
 
-static void ws_send_raw(CtBrowser *b, const void *data, size_t n)
+static void ws_send_raw(DtmBrowser *b, const void *data, size_t n)
 {
     if (b->slen + n > sizeof b->sbuf)
         return;
@@ -212,7 +212,7 @@ static void ws_send_raw(CtBrowser *b, const void *data, size_t n)
         flush_send(b);
 }
 
-static void ws_send(CtBrowser *b, const char *text)
+static void ws_send(DtmBrowser *b, const char *text)
 {
     size_t n = strlen(text);
     unsigned char hdr[14];
@@ -248,7 +248,7 @@ static void ws_send(CtBrowser *b, const char *text)
         flush_send(b);
 }
 
-static void ws_send_pong(CtBrowser *b, const uint8_t *payload, size_t n)
+static void ws_send_pong(DtmBrowser *b, const uint8_t *payload, size_t n)
 {
     unsigned char hdr[14];
     size_t hl = 0;
@@ -274,7 +274,7 @@ static void ws_send_pong(CtBrowser *b, const uint8_t *payload, size_t n)
     b->slen += n;
 }
 
-static void send_cmd(CtBrowser *b, int id, const char *method, cJSON *params)
+static void send_cmd(DtmBrowser *b, int id, const char *method, cJSON *params)
 {
     cJSON *m = cJSON_CreateObject();
     if (!m) {
@@ -299,7 +299,7 @@ static void send_cmd(CtBrowser *b, int id, const char *method, cJSON *params)
 
 /* -------------------------------------------------------------- messaging */
 
-static void start_screencast(CtBrowser *b)
+static void start_screencast(DtmBrowser *b)
 {
     cJSON *p = cJSON_CreateObject();
     cJSON_AddNumberToObject(p, "width", b->vw);
@@ -317,7 +317,7 @@ static void start_screencast(CtBrowser *b)
     send_cmd(b, ++b->next_id, "Page.startScreencast", q);
 }
 
-static void start_session(CtBrowser *b)
+static void start_session(DtmBrowser *b)
 {
     send_cmd(b, ++b->next_id, "Page.enable", cJSON_CreateObject());
     send_cmd(b, ++b->next_id, "Runtime.enable", cJSON_CreateObject());
@@ -330,7 +330,7 @@ static void start_session(CtBrowser *b)
     b->state = ST_RUN;
 }
 
-static void handle_screencast(CtBrowser *b, const cJSON *params)
+static void handle_screencast(DtmBrowser *b, const cJSON *params)
 {
     const cJSON *data = cJSON_GetObjectItemCaseSensitive(params, "data");
     if (!cJSON_IsString(data))
@@ -355,7 +355,7 @@ static void handle_screencast(CtBrowser *b, const cJSON *params)
     }
 }
 
-static void handle_message(CtBrowser *b, const char *text)
+static void handle_message(DtmBrowser *b, const char *text)
 {
     cJSON *m = cJSON_Parse(text);
     if (!m)
@@ -406,7 +406,7 @@ static void handle_message(CtBrowser *b, const char *text)
 }
 
 /* parse complete websocket frames from rbuf; calls handle_message */
-static void ws_feed(CtBrowser *b)
+static void ws_feed(DtmBrowser *b)
 {
     for (;;) {
         if (b->rlen < 2)
@@ -508,7 +508,7 @@ static void b64_encode16(const uint8_t in[16], char out[25])
     out[o] = '\0';
 }
 
-static void send_handshake(CtBrowser *b)
+static void send_handshake(DtmBrowser *b)
 {
     uint8_t rnd[16] = {0};
     int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
@@ -517,7 +517,7 @@ static void send_handshake(CtBrowser *b)
         (void)r;
         close(fd);
     } else {
-        uint64_t now = ct_now_ms();
+        uint64_t now = dtm_now_ms();
         for (int i = 0; i < 16; i++)
             rnd[i] = (uint8_t)(now >> (i % 8 * 8));
     }
@@ -537,7 +537,7 @@ static void send_handshake(CtBrowser *b)
     ws_send_raw(b, req, (size_t)n);
 }
 
-static bool spawn_child(CtBrowser *b, bool no_sandbox)
+static bool spawn_child(DtmBrowser *b, bool no_sandbox)
 {
     int pipefd[2];
     if (pipe2(pipefd, O_CLOEXEC | O_NONBLOCK) < 0)
@@ -579,7 +579,7 @@ static bool spawn_child(CtBrowser *b, bool no_sandbox)
         snprintf(udd, sizeof udd, "--user-data-dir=%s", b->profile_dir);
         argv[argc++] = udd;
 
-        const char *extra = getenv("CTERM_BROWSER_ARGS");
+        const char *extra = getenv("DTM_BROWSER_ARGS");
         if (extra && *extra) {
             char *copy = strdup(extra);
             char *save = NULL;
@@ -603,15 +603,15 @@ static bool spawn_child(CtBrowser *b, bool no_sandbox)
     b->err_fd = pipefd[0];
     b->dead = false;
     b->state = ST_PORT;
-    b->start_ms = ct_now_ms();
+    b->start_ms = dtm_now_ms();
     b->err_lines = 0;
     return true;
 }
 
-CtBrowser *ct_browser_spawn(const char *url, const CtBrowserCallbacks *cb,
+DtmBrowser *dtm_browser_spawn(const char *url, const DtmBrowserCallbacks *cb,
                             void *user, char *err, size_t errsz)
 {
-    CtBrowser *b = calloc(1, sizeof *b);
+    DtmBrowser *b = calloc(1, sizeof *b);
     if (!b) {
         snprintf(err, errsz, "out of memory");
         return NULL;
@@ -621,7 +621,7 @@ CtBrowser *ct_browser_spawn(const char *url, const CtBrowserCallbacks *cb,
     b->tcp_fd = -1;
     b->err_fd = -1;
     b->state = ST_PORT;
-    b->start_ms = ct_now_ms();
+    b->start_ms = dtm_now_ms();
     b->vw = 800;
     b->vh = 600;
     size_t ulen = url && *url ? strlen(url) : 0;
@@ -632,7 +632,7 @@ CtBrowser *ct_browser_spawn(const char *url, const CtBrowserCallbacks *cb,
     memcpy(b->title, b->start_url, ulen + 1);
 
     snprintf(b->profile_dir, sizeof b->profile_dir,
-             "/tmp/cterm-browser-%d", (int)getpid());
+             "/tmp/dtm-browser-%d", (int)getpid());
     mkdir(b->profile_dir, 0700);
     snprintf(b->port_file, sizeof b->port_file, "%s/DevToolsActivePort",
              b->profile_dir);
@@ -646,14 +646,14 @@ CtBrowser *ct_browser_spawn(const char *url, const CtBrowserCallbacks *cb,
         timerfd_settime(b->timer_fd, 0, &its, NULL);
     }
 
-    const char *bin = getenv("CTERM_BROWSER");
+    const char *bin = getenv("DTM_BROWSER");
     if (!bin || !*bin)
         bin = "chromium";
     snprintf(b->browser_bin, sizeof b->browser_bin, "%s", bin);
 
     if (!spawn_child(b, false)) {
         snprintf(err, errsz, "fork failed: %s", strerror(errno));
-        ct_browser_destroy(b);
+        dtm_browser_destroy(b);
         return NULL;
     }
 
@@ -662,7 +662,7 @@ CtBrowser *ct_browser_spawn(const char *url, const CtBrowserCallbacks *cb,
     return b;
 }
 
-void ct_browser_destroy(CtBrowser *b)
+void dtm_browser_destroy(DtmBrowser *b)
 {
     if (!b)
         return;
@@ -682,7 +682,7 @@ void ct_browser_destroy(CtBrowser *b)
     free(b);
 }
 
-int ct_browser_fd(const CtBrowser *b)
+int dtm_browser_fd(const DtmBrowser *b)
 {
     if (!b)
         return -1;
@@ -691,7 +691,7 @@ int ct_browser_fd(const CtBrowser *b)
     return b->timer_fd;
 }
 
-bool ct_browser_dead(CtBrowser *b)
+bool dtm_browser_dead(DtmBrowser *b)
 {
     if (!b)
         return true;
@@ -713,12 +713,12 @@ bool ct_browser_dead(CtBrowser *b)
     return b->dead;
 }
 
-bool ct_browser_ready(const CtBrowser *b)
+bool dtm_browser_ready(const DtmBrowser *b)
 {
     return b && b->state == ST_RUN && !b->dead;
 }
 
-static void set_status(CtBrowser *b, const char *fmt, ...)
+static void set_status(DtmBrowser *b, const char *fmt, ...)
 {
     char msg[320];
     va_list ap;
@@ -732,7 +732,7 @@ static void set_status(CtBrowser *b, const char *fmt, ...)
         b->cb.on_status(b->user, b->errmsg);
 }
 
-static void drain_err(CtBrowser *b)
+static void drain_err(DtmBrowser *b)
 {
     if (b->err_fd < 0)
         return;
@@ -749,7 +749,7 @@ static void drain_err(CtBrowser *b)
         if (!*line)
             continue;
         if (b->err_lines < 12)
-            CT_WARN("browser: %s", line);
+            DTM_WARN("browser: %s", line);
         b->err_lines++;
         snprintf(b->errmsg, sizeof b->errmsg, "chromium: %s", line);
     }
@@ -757,7 +757,7 @@ static void drain_err(CtBrowser *b)
         b->cb.on_status(b->user, b->errmsg);
 }
 
-static void flush_send(CtBrowser *b)
+static void flush_send(DtmBrowser *b)
 {
     if (b->slen == 0 || b->tcp_fd < 0)
         return;
@@ -768,7 +768,7 @@ static void flush_send(CtBrowser *b)
     }
 }
 
-static void try_port_file(CtBrowser *b)
+static void try_port_file(DtmBrowser *b)
 {
     struct stat st;
     if (stat(b->port_file, &st) != 0 || st.st_size <= 0)
@@ -812,7 +812,7 @@ static void try_port_file(CtBrowser *b)
     b->state = ST_TCP;
 }
 
-static void try_connect_done(CtBrowser *b)
+static void try_connect_done(DtmBrowser *b)
 {
     int soerr = 0;
     socklen_t len = sizeof soerr;
@@ -828,7 +828,7 @@ static void try_connect_done(CtBrowser *b)
     b->state = ST_OPEN;
 }
 
-static void try_handshake_done(CtBrowser *b)
+static void try_handshake_done(DtmBrowser *b)
 {
     size_t pos = 0;
     for (; pos + 4 <= b->rlen; pos++) {
@@ -862,7 +862,7 @@ static void try_handshake_done(CtBrowser *b)
     b->state = ST_TARGET;
 }
 
-void ct_browser_pump(CtBrowser *b)
+void dtm_browser_pump(DtmBrowser *b)
 {
     if (!b || b->dead)
         return;
@@ -872,10 +872,10 @@ void ct_browser_pump(CtBrowser *b)
             ;
     }
     drain_err(b);
-    uint64_t now = ct_now_ms();
-    if (ct_browser_dead(b)) {
+    uint64_t now = dtm_now_ms();
+    if (dtm_browser_dead(b)) {
         if (b->attempts == 0 && b->state <= ST_TCP) {
-            CT_WARN("browser: first launch failed, retrying with --no-sandbox");
+            DTM_WARN("browser: first launch failed, retrying with --no-sandbox");
             spawn_child(b, true);
             b->attempts = 1;
             return;
@@ -884,7 +884,7 @@ void ct_browser_pump(CtBrowser *b)
         return;
     }
     if (b->state != ST_RUN && now - b->start_ms > START_TIMEOUT_MS) {
-        CT_WARN("browser: start timeout in state %d", b->state);
+        DTM_WARN("browser: start timeout in state %d", b->state);
         set_status(b, "chromium start timeout (no DevTools)");
         b->dead = true;
         return;
@@ -917,7 +917,7 @@ void ct_browser_pump(CtBrowser *b)
             }
             if (r < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
                 break;
-            CT_WARN("browser: socket closed (r=%zd errno=%d)", r, errno);
+            DTM_WARN("browser: socket closed (r=%zd errno=%d)", r, errno);
             set_status(b, "chromium connection closed");
             b->dead = true;
             return;
@@ -939,7 +939,7 @@ void ct_browser_pump(CtBrowser *b)
     }
 }
 
-void ct_browser_resize(CtBrowser *b, int w, int h)
+void dtm_browser_resize(DtmBrowser *b, int w, int h)
 {
     if (!b || w <= 0 || h <= 0)
         return;
@@ -951,7 +951,7 @@ void ct_browser_resize(CtBrowser *b, int w, int h)
         start_screencast(b);
 }
 
-void ct_browser_navigate(CtBrowser *b, const char *url)
+void dtm_browser_navigate(DtmBrowser *b, const char *url)
 {
     if (!b || !url || !*url)
         return;
@@ -963,9 +963,9 @@ void ct_browser_navigate(CtBrowser *b, const char *url)
     }
 }
 
-void ct_browser_command(CtBrowser *b, const char *cmd)
+void dtm_browser_command(DtmBrowser *b, const char *cmd)
 {
-    if (!ct_browser_ready(b) || !cmd)
+    if (!dtm_browser_ready(b) || !cmd)
         return;
     const char *js = NULL;
     if (!strcmp(cmd, "back"))
@@ -983,21 +983,21 @@ void ct_browser_command(CtBrowser *b, const char *cmd)
 
 /* ------------------------------------------------------------------ input */
 
-bool ct_browser_key(CtBrowser *b, uint32_t keysym, uint8_t mods, bool pressed,
+bool dtm_browser_key(DtmBrowser *b, uint32_t keysym, uint8_t mods, bool pressed,
                     bool repeat)
 {
     (void)repeat;
-    if (!ct_browser_ready(b) || keysym == 0)
+    if (!dtm_browser_ready(b) || keysym == 0)
         return false;
     bool plain = ((keysym >= 0x20 && keysym <= 0x7e) ||
                   (keysym >= 0xa0 && keysym <= 0x10ffff)) &&
-                 !(mods & (CT_MOD_CTRL | CT_MOD_ALT | CT_MOD_SUPER));
+                 !(mods & (DTM_MOD_CTRL | DTM_MOD_ALT | DTM_MOD_SUPER));
     if (plain)
-        return false; /* text arrives via ct_browser_text */
+        return false; /* text arrives via dtm_browser_text */
 
     char key[16], code[32];
     int vk = 0;
-    ct_keymap_lookup(keysym, key, sizeof key, code, sizeof code, &vk);
+    dtm_keymap_lookup(keysym, key, sizeof key, code, sizeof code, &vk);
     if (!key[0] && !code[0])
         return false;
 
@@ -1014,9 +1014,9 @@ bool ct_browser_key(CtBrowser *b, uint32_t keysym, uint8_t mods, bool pressed,
     return true;
 }
 
-void ct_browser_text(CtBrowser *b, const char *utf8)
+void dtm_browser_text(DtmBrowser *b, const char *utf8)
 {
-    if (!ct_browser_ready(b) || !utf8 || !*utf8)
+    if (!dtm_browser_ready(b) || !utf8 || !*utf8)
         return;
     cJSON *p = cJSON_CreateObject();
     cJSON_AddStringToObject(p, "type", "char");
@@ -1024,40 +1024,40 @@ void ct_browser_text(CtBrowser *b, const char *utf8)
     send_cmd(b, ++b->next_id, "Input.dispatchKeyEvent", p);
 }
 
-void ct_browser_paste(CtBrowser *b, const char *utf8)
+void dtm_browser_paste(DtmBrowser *b, const char *utf8)
 {
-    ct_browser_text(b, utf8);
+    dtm_browser_text(b, utf8);
 }
 
-void ct_browser_mouse(CtBrowser *b, int action, int button, int x, int y,
+void dtm_browser_mouse(DtmBrowser *b, int action, int button, int x, int y,
                       uint8_t mods, int clicks)
 {
-    if (!ct_browser_ready(b))
+    if (!dtm_browser_ready(b))
         return;
     cJSON *p = cJSON_CreateObject();
-    const char *type = action == CT_MOUSE_PRESS
+    const char *type = action == DTM_MOUSE_PRESS
                            ? "mousePressed"
-                           : action == CT_MOUSE_RELEASE ? "mouseReleased"
+                           : action == DTM_MOUSE_RELEASE ? "mouseReleased"
                                                         : "mouseMoved";
     cJSON_AddStringToObject(p, "type", type);
     cJSON_AddNumberToObject(p, "x", x);
     cJSON_AddNumberToObject(p, "y", y);
     cJSON_AddNumberToObject(p, "modifiers", cdp_mods(mods));
-    if (action != CT_MOUSE_MOVE) {
+    if (action != DTM_MOUSE_MOVE) {
         const char *btn = button == 1 ? "left" : button == 2 ? "middle"
                                                              : "right";
         cJSON_AddStringToObject(p, "button", btn);
         cJSON_AddNumberToObject(p, "clickCount", clicks > 0 ? clicks : 1);
         cJSON_AddNumberToObject(p, "buttons",
-                                action == CT_MOUSE_PRESS ? 1 << (button - 1)
+                                action == DTM_MOUSE_PRESS ? 1 << (button - 1)
                                                          : 0);
     }
     send_cmd(b, ++b->next_id, "Input.dispatchMouseEvent", p);
 }
 
-void ct_browser_wheel(CtBrowser *b, int x, int y, float delta_x, float delta_y)
+void dtm_browser_wheel(DtmBrowser *b, int x, int y, float delta_x, float delta_y)
 {
-    if (!ct_browser_ready(b))
+    if (!dtm_browser_ready(b))
         return;
     cJSON *p = cJSON_CreateObject();
     cJSON_AddStringToObject(p, "type", "mouseWheel");

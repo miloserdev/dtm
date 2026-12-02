@@ -38,7 +38,7 @@ Tilix（分屏与标签页），控制台控制模型取自 dwm（Super 键 tag�
 - **问候界面**：启动时渲染动画 GIF，任意按键后消失。旧版 `.aascii`
   动画仍然支持（已废弃）。
 - **后端**：SDL3（Wayland/X11）、直接 KMS/DRM、framebuffer——同一个二进制。
-- **录制**：`CTERM_RECORD=out.mp4` 录制应用自身的画面。
+- **录制**：`DTM_RECORD=out.mp4` 录制应用自身的画面。
 - **稳健输入**：libinput + poll 多路复用键盘/指针/DRM 事件、指针移动合并、
   不会卡住的按键连发。
 
@@ -99,9 +99,9 @@ cef/
 ```
 
 路径可通过 `cef.library` / `cef.resources`（见下文）或
-`CTERM_CEF_ROOT`、`CTERM_CEF_LIBRARY`、`CTERM_CEF_RESOURCES` 指定。
+`DTM_CEF_ROOT`、`DTM_CEF_LIBRARY`、`DTM_CEF_RESOURCES` 指定。
 子进程默认不加沙箱；若已配置好 `chrome-sandbox`，可设
-`CTERM_CEF_SANDBOX=1`。库缺失时 `cef:` 面板会显示错误，DTM 其余部分不受影响。
+`DTM_CEF_SANDBOX=1`。库缺失时 `cef:` 面板会显示错误，DTM 其余部分不受影响。
 
 ## 运行
 
@@ -152,13 +152,12 @@ uaccess）；DRM master 需要 DTM 运行在活动 VT 上。退出时会恢复 V
 
 JSON 格式，文件变化时自动热重载。查找顺序：
 
-1. `$CTERM_CONFIG`
-2. `$XDG_CONFIG_HOME/cterm/cterm.json`
-3. `~/.config/cterm/cterm.json`
-4. `configs/cterm.json`（仓库示例）
+1. `$DTM_CONFIG`
+2. `$XDG_CONFIG_HOME/dtm/dtm.json`
+3. `~/.config/dtm/dtm.json`
+4. `configs/dtm.json`（仓库示例）
 
-文件名与路径沿用历史上的 `cterm` 命名。完整示例见
-[`configs/cterm.json`](../configs/cterm.json)。
+完整示例见 [`configs/dtm.json`](../configs/dtm.json)。
 
 ### 顶层
 
@@ -189,7 +188,7 @@ JSON 格式，文件变化时自动热重载。查找顺序：
 | `user_agent` | `""` | 覆盖 User-Agent |
 | `proxy` | `""` | 例如 `socks5://127.0.0.1:9050` |
 | `log_severity` | `warning` | `verbose`、`info`、`warning`、`error`、`disable` |
-| `cache_path` | `""` | Chromium 缓存目录；空 = `/tmp/cterm-cef-<pid>` |
+| `cache_path` | `""` | Chromium 缓存目录；空 = `/tmp/dtm-cef-<pid>` |
 | `background` | `#ffffff` | 页面背景色 |
 
 ### `display`（DRM/fbdev）
@@ -451,9 +450,9 @@ DTM 独占 VT 时在桌面预设之上追加：
 ## 录制
 
 ```bash
-CTERM_RECORD=out.mp4 ./build/dtm                 # 默认 20 fps
-CTERM_RECORD=out.mp4 CTERM_RECORD_FPS=30 ./build/dtm
-CTERM_SCREENSHOT=out.bmp CTERM_SCREENSHOT_DELAY_MS=1500 ./build/dtm
+DTM_RECORD=out.mp4 ./build/dtm                 # 默认 20 fps
+DTM_RECORD=out.mp4 DTM_RECORD_FPS=30 ./build/dtm
+DTM_SCREENSHOT=out.bmp DTM_SCREENSHOT_DELAY_MS=1500 ./build/dtm
 ```
 
 录制基于 SDL 后端：从渲染器读回帧，补齐为恒定帧率并管道给 `ffmpeg`
@@ -475,15 +474,15 @@ CTERM_SCREENSHOT=out.bmp CTERM_SCREENSHOT_DELAY_MS=1500 ./build/dtm
 
 | 变量 | 说明 |
 |---|---|
-| `CTERM_CONFIG` | 配置路径覆盖 |
-| `CTERM_TTY_KEYS` | 强制使用控制台快捷键预设 |
-| `CTERM_CEF_ROOT`、`CTERM_CEF_LIBRARY`、`CTERM_CEF_RESOURCES` | CEF 路径 |
-| `CTERM_CEF_SANDBOX` | `1` 启用 Chromium 沙箱 |
-| `CTERM_RECORD`、`CTERM_RECORD_FPS` | 画面录制 |
-| `CTERM_SCREENSHOT`、`CTERM_SCREENSHOT_DELAY_MS` | 截图后退出 |
-| `CTERM_DRM_DUMP`、`CTERM_DRM_DUMP_DELAY_MS`、`CTERM_FBDEV_DUMP`、`CTERM_FBDEV_DUMP_DELAY_MS` | 导出控制台 framebuffer |
-| `CTERM_BROWSER`、`CTERM_BROWSER_ARGS` | 旧版 CDP 浏览器可执行文件 |
-| `CTERM_DEMO*`、`CTERM_SELFTEST_*` | 内部测试钩子 |
+| `DTM_CONFIG` | 配置路径覆盖 |
+| `DTM_TTY_KEYS` | 强制使用控制台快捷键预设 |
+| `DTM_CEF_ROOT`、`DTM_CEF_LIBRARY`、`DTM_CEF_RESOURCES` | CEF 路径 |
+| `DTM_CEF_SANDBOX` | `1` 启用 Chromium 沙箱 |
+| `DTM_RECORD`、`DTM_RECORD_FPS` | 画面录制 |
+| `DTM_SCREENSHOT`、`DTM_SCREENSHOT_DELAY_MS` | 截图后退出 |
+| `DTM_DRM_DUMP`、`DTM_DRM_DUMP_DELAY_MS`、`DTM_FBDEV_DUMP`、`DTM_FBDEV_DUMP_DELAY_MS` | 导出控制台 framebuffer |
+| `DTM_BROWSER`、`DTM_BROWSER_ARGS` | 旧版 CDP 浏览器可执行文件 |
+| `DTM_DEMO*`、`DTM_SELFTEST_*` | 内部测试钩子 |
 
 ## 测试
 
@@ -498,7 +497,7 @@ src/            核心：终端模拟器、布局、配置、视图注册、CEF 
 backends/       sdl/（SDL3）、drm/（KMS/DRM）、fbdev/、共享软件渲染器
 input/          libinput seat0 集成（poll 多路复用）
 modules/        面板视图：terminal、picture、dummy、browser、cef、greeting
-include/cterm/  公共头文件
+include/dtm/  公共头文件
 tools/          gif2aascii
 configs/        示例配置
 themes/         示例 VSCode 主题
@@ -506,8 +505,6 @@ assets/         问候媒体
 third_party/    自带的 CEF C API 头文件、args_dispatcher
 docs/           文档
 ```
-
-C API 命名空间保留历史上的 `ct_`/`CT_`/`CTERM_` 前缀。
 
 ## 许可证
 

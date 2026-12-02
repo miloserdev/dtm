@@ -32,21 +32,21 @@ void app_load_themes(App *a) {
   bool ok = false;
 
   if (theme_resolve(a, a->cfg->theme_dark_path, resolved, sizeof resolved))
-    ok = ct_theme_load_vscode(resolved, false, &a->theme_dark_saved, err,
+    ok = dtm_theme_load_vscode(resolved, false, &a->theme_dark_saved, err,
                               sizeof err);
   if (!ok) {
-    CT_WARN("dark theme: %s", err[0] ? err : "file not found");
-    ct_theme_default_dark(&a->theme_dark_saved);
+    DTM_WARN("dark theme: %s", err[0] ? err : "file not found");
+    dtm_theme_default_dark(&a->theme_dark_saved);
   }
 
   err[0] = '\0';
   ok = false;
   if (theme_resolve(a, a->cfg->theme_light_path, resolved, sizeof resolved))
-    ok = ct_theme_load_vscode(resolved, true, &a->theme_light_saved, err,
+    ok = dtm_theme_load_vscode(resolved, true, &a->theme_light_saved, err,
                               sizeof err);
   if (!ok) {
-    CT_WARN("light theme: %s", err[0] ? err : "file not found");
-    ct_theme_default_light(&a->theme_light_saved);
+    DTM_WARN("light theme: %s", err[0] ? err : "file not found");
+    dtm_theme_default_light(&a->theme_light_saved);
   }
 
   a->themes_loaded = true;
@@ -56,14 +56,14 @@ void app_set_theme(App *a, bool dark) {
   if (!a->themes_loaded)
     app_load_themes(a);
   a->dark_theme = dark;
-  ct_config_apply_theme(
+  dtm_config_apply_theme(
       a->cfg, dark ? &a->theme_dark_saved : &a->theme_light_saved, dark);
-  CT_LOG("theme: %s", dark ? "dark" : "light");
+  DTM_LOG("theme: %s", dark ? "dark" : "light");
   a->dirty = true;
 }
 
 bool app_fonts_load(App *a, char *err, size_t errsz) {
-  CtConfig *cfg = a->cfg;
+  DtmConfig *cfg = a->cfg;
   float scale = (a->be && a->be->scale > 0.0f) ? a->be->scale : 1.0f;
   int font_px = (int)lroundf((float)cfg->font_size * scale);
   int ui_px = (int)lroundf((float)cfg->ui_font_size * scale);
@@ -72,20 +72,20 @@ bool app_fonts_load(App *a, char *err, size_t errsz) {
   if (ui_px < 4)
     ui_px = 4;
 
-  CtFont *term = ct_font_create_ex(cfg->font_family, font_px, cfg->font_weight,
+  DtmFont *term = dtm_font_create_ex(cfg->font_family, font_px, cfg->font_weight,
                                    cfg->line_height, err, errsz);
   if (!term)
     return false;
-  CtFont *ui =
-      ct_font_create_ex(cfg->ui_font_family, ui_px, cfg->ui_font_weight,
+  DtmFont *ui =
+      dtm_font_create_ex(cfg->ui_font_family, ui_px, cfg->ui_font_weight,
                         cfg->ui_font_line_height, err, errsz);
   if (!ui) {
-    ct_font_destroy(term);
+    dtm_font_destroy(term);
     return false;
   }
 
-  CtFont *old_term = a->font;
-  CtFont *old_ui = a->ui_font;
+  DtmFont *old_term = a->font;
+  DtmFont *old_ui = a->ui_font;
   a->font = term;
   a->ui_font = ui;
   if (a->be) {
@@ -94,19 +94,19 @@ bool app_fonts_load(App *a, char *err, size_t errsz) {
       a->be->font_changed(a->be);
   }
   if (old_term)
-    ct_font_destroy(old_term);
+    dtm_font_destroy(old_term);
   if (old_ui)
-    ct_font_destroy(old_ui);
+    dtm_font_destroy(old_ui);
 
-  const CtFontMetrics *m = ct_font_metrics(term);
-  const CtFontMetrics *um = ct_font_metrics(ui);
+  const DtmFontMetrics *m = dtm_font_metrics(term);
+  const DtmFontMetrics *um = dtm_font_metrics(ui);
   a->cell_w = m->cell_w;
   a->cell_h = m->cell_h;
   a->ui_w = um->cell_w;
   a->ui_h = um->cell_h;
-  CT_LOG("font %s: cell=%dx%d baseline=%d px=%d weight=%d", cfg->font_family,
+  DTM_LOG("font %s: cell=%dx%d baseline=%d px=%d weight=%d", cfg->font_family,
          m->cell_w, m->cell_h, m->baseline, m->px_size, cfg->font_weight);
-  CT_LOG("ui font %s: cell=%dx%d baseline=%d px=%d weight=%d",
+  DTM_LOG("ui font %s: cell=%dx%d baseline=%d px=%d weight=%d",
          cfg->ui_font_family, um->cell_w, um->cell_h, um->baseline, um->px_size,
          cfg->ui_font_weight);
   a->dirty = true;

@@ -100,14 +100,14 @@ int cmd_next_word_end(App *a) {
   return i;
 }
 
-void app_cmd_key(App *a, const CtInputEvent *ev) {
+void app_cmd_key(App *a, const DtmInputEvent *ev) {
   uint32_t sym = ev->key;
   uint32_t low = sym;
   if (low >= 'A' && low <= 'Z')
     low += 32;
-  bool ctrl = (ev->mods & CT_MOD_CTRL) != 0;
-  bool alt = (ev->mods & CT_MOD_ALT) != 0;
-  bool shift = (ev->mods & CT_MOD_SHIFT) != 0;
+  bool ctrl = (ev->mods & DTM_MOD_CTRL) != 0;
+  bool alt = (ev->mods & DTM_MOD_ALT) != 0;
+  bool shift = (ev->mods & DTM_MOD_SHIFT) != 0;
   bool handled = false;
 
   if (a->pal_mode == PAL_TEXT) {
@@ -122,10 +122,10 @@ void app_cmd_key(App *a, const CtInputEvent *ev) {
         a->pal_text_scroll++;
     } else if (sym == XKB_KEY_Prior) {
       a->pal_text_scroll =
-          ct_clampi(a->pal_text_scroll - visible, 0, maxscroll);
+          dtm_clampi(a->pal_text_scroll - visible, 0, maxscroll);
     } else if (sym == XKB_KEY_Next) {
       a->pal_text_scroll =
-          ct_clampi(a->pal_text_scroll + visible, 0, maxscroll);
+          dtm_clampi(a->pal_text_scroll + visible, 0, maxscroll);
     } else if (sym == XKB_KEY_Home) {
       a->pal_text_scroll = 0;
     } else if (sym == XKB_KEY_End) {
@@ -175,14 +175,14 @@ void app_cmd_key(App *a, const CtInputEvent *ev) {
     }
     if (sym == XKB_KEY_Prior) {
       if (n > 0)
-        a->pal_sel = ct_clampi(a->pal_sel - 9, 0, n - 1);
+        a->pal_sel = dtm_clampi(a->pal_sel - 9, 0, n - 1);
       a->swallow_text = true;
       a->dirty = true;
       return;
     }
     if (sym == XKB_KEY_Next) {
       if (n > 0)
-        a->pal_sel = ct_clampi(a->pal_sel + 9, 0, n - 1);
+        a->pal_sel = dtm_clampi(a->pal_sel + 9, 0, n - 1);
       a->swallow_text = true;
       a->dirty = true;
       return;

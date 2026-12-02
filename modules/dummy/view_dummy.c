@@ -1,20 +1,20 @@
-#include "cterm/pane.h"
+#include "dtm/pane.h"
 
 typedef struct {
-    CtViewHost *host;
-    CtRect content;
+    DtmViewHost *host;
+    DtmRect content;
     int cell_w, cell_h;
 } DummyView;
 
 static const char *k_dummy_title = "dummy";
 
-static void dv_destroy(CtPaneView *view)
+static void dv_destroy(DtmPaneView *view)
 {
     free(view->impl);
     free(view);
 }
 
-static void dv_layout(CtPaneView *view, CtRect content, int cell_w, int cell_h)
+static void dv_layout(DtmPaneView *view, DtmRect content, int cell_w, int cell_h)
 {
     DummyView *v = view->impl;
     v->content = content;
@@ -22,7 +22,7 @@ static void dv_layout(CtPaneView *view, CtRect content, int cell_w, int cell_h)
     v->cell_h = cell_h;
 }
 
-static void dv_render(CtPaneView *view, CtScene *scene, const CtConfig *cfg,
+static void dv_render(DtmPaneView *view, DtmScene *scene, const DtmConfig *cfg,
                       bool focused)
 {
     (void)focused;
@@ -33,16 +33,16 @@ static void dv_render(CtPaneView *view, CtScene *scene, const CtConfig *cfg,
     float width = (float)(len * v->cell_w);
     float x = v->content.x + (v->content.w - width) * 0.5f;
     float y = v->content.y + (v->content.h - (float)v->cell_h) * 0.5f;
-    CtColor col = ct_color_alpha(cfg->fg, 0.35f);
+    DtmColor col = dtm_color_alpha(cfg->fg, 0.35f);
     for (int i = 0; i < len; i++)
-        ct_scene_glyph(scene,
-                       (CtRect){x + (float)(i * v->cell_w), y,
+        dtm_scene_glyph(scene,
+                       (DtmRect){x + (float)(i * v->cell_w), y,
                                 (float)v->cell_w, (float)v->cell_h},
                        (uint8_t)k_dummy_title[i], col, false, false, 0.0f,
                        NULL);
 }
 
-static bool dv_key(CtPaneView *view, uint32_t keysym, uint8_t mods,
+static bool dv_key(DtmPaneView *view, uint32_t keysym, uint8_t mods,
                    bool pressed, bool repeat)
 {
     (void)view;
@@ -53,19 +53,19 @@ static bool dv_key(CtPaneView *view, uint32_t keysym, uint8_t mods,
     return false;
 }
 
-static void dv_text(CtPaneView *view, const char *utf8)
+static void dv_text(DtmPaneView *view, const char *utf8)
 {
     (void)view;
     (void)utf8;
 }
 
-static void dv_paste(CtPaneView *view, const char *utf8)
+static void dv_paste(DtmPaneView *view, const char *utf8)
 {
     (void)view;
     (void)utf8;
 }
 
-static void dv_mouse(CtPaneView *view, CtMouseAction action, int button,
+static void dv_mouse(DtmPaneView *view, DtmMouseAction action, int button,
                      int x, int y, uint8_t mods, int clicks)
 {
     (void)view;
@@ -77,7 +77,7 @@ static void dv_mouse(CtPaneView *view, CtMouseAction action, int button,
     (void)clicks;
 }
 
-static void dv_scroll(CtPaneView *view, int lines, int x, int y)
+static void dv_scroll(DtmPaneView *view, int lines, int x, int y)
 {
     (void)view;
     (void)lines;
@@ -85,7 +85,7 @@ static void dv_scroll(CtPaneView *view, int lines, int x, int y)
     (void)y;
 }
 
-static bool dv_cursor_info(CtPaneView *view, int *row, int *col, int *style,
+static bool dv_cursor_info(DtmPaneView *view, int *row, int *col, int *style,
                            bool *visible)
 {
     (void)view;
@@ -97,41 +97,41 @@ static bool dv_cursor_info(CtPaneView *view, int *row, int *col, int *style,
     return false;
 }
 
-static char *dv_selection(CtPaneView *view)
+static char *dv_selection(DtmPaneView *view)
 {
     (void)view;
     return NULL;
 }
 
-static const char *dv_title(CtPaneView *view)
+static const char *dv_title(DtmPaneView *view)
 {
     (void)view;
     return k_dummy_title;
 }
 
-static int dv_fd(CtPaneView *view)
+static int dv_fd(DtmPaneView *view)
 {
     (void)view;
     return -1;
 }
 
-static void dv_pump(CtPaneView *view)
+static void dv_pump(DtmPaneView *view)
 {
     (void)view;
 }
 
-static void dv_flush(CtPaneView *view)
+static void dv_flush(DtmPaneView *view)
 {
     (void)view;
 }
 
-static bool dv_dead(CtPaneView *view)
+static bool dv_dead(DtmPaneView *view)
 {
     (void)view;
     return false;
 }
 
-static const CtViewVtbl k_dummy_vtbl = {
+static const DtmViewVtbl k_dummy_vtbl = {
     .type = "dummy",
     .destroy = dv_destroy,
     .layout = dv_layout,
@@ -150,13 +150,13 @@ static const CtViewVtbl k_dummy_vtbl = {
     .dead = dv_dead,
 };
 
-CtPaneView *ct_view_dummy_new(CtViewHost *host, const char *arg,
-                              const CtConfig *cfg, char *err, size_t errsz)
+DtmPaneView *dtm_view_dummy_new(DtmViewHost *host, const char *arg,
+                              const DtmConfig *cfg, char *err, size_t errsz)
 {
     (void)arg;
     (void)cfg;
     DummyView *v = calloc(1, sizeof *v);
-    CtPaneView *view = calloc(1, sizeof *view);
+    DtmPaneView *view = calloc(1, sizeof *view);
     if (!v || !view) {
         free(v);
         free(view);

@@ -1,29 +1,29 @@
-#include "cterm/pane.h"
+#include "dtm/pane.h"
 
 typedef struct {
     char type[24];
-    CtViewFactory factory;
+    DtmViewFactory factory;
 } ViewEntry;
 
 static ViewEntry g_views[32];
 static int g_nviews;
 static bool g_views_ready;
 
-CtPaneView *ct_view_terminal_new(CtViewHost *host, const char *arg,
-                                 const CtConfig *cfg, char *err, size_t errsz);
-CtPaneView *ct_view_picture_new(CtViewHost *host, const char *arg,
-                                const CtConfig *cfg, char *err, size_t errsz);
-CtPaneView *ct_view_dummy_new(CtViewHost *host, const char *arg,
-                              const CtConfig *cfg, char *err, size_t errsz);
-CtPaneView *ct_view_browser_new(CtViewHost *host, const char *arg,
-                                const CtConfig *cfg, char *err,
+DtmPaneView *dtm_view_terminal_new(DtmViewHost *host, const char *arg,
+                                 const DtmConfig *cfg, char *err, size_t errsz);
+DtmPaneView *dtm_view_picture_new(DtmViewHost *host, const char *arg,
+                                const DtmConfig *cfg, char *err, size_t errsz);
+DtmPaneView *dtm_view_dummy_new(DtmViewHost *host, const char *arg,
+                              const DtmConfig *cfg, char *err, size_t errsz);
+DtmPaneView *dtm_view_browser_new(DtmViewHost *host, const char *arg,
+                                const DtmConfig *cfg, char *err,
                                 size_t errsz);
-CtPaneView *ct_view_cef_new(CtViewHost *host, const char *arg,
-                            const CtConfig *cfg, char *err, size_t errsz);
-CtPaneView *ct_view_greeting_new(CtViewHost *host, const char *arg,
-                                 const CtConfig *cfg, char *err, size_t errsz);
+DtmPaneView *dtm_view_cef_new(DtmViewHost *host, const char *arg,
+                            const DtmConfig *cfg, char *err, size_t errsz);
+DtmPaneView *dtm_view_greeting_new(DtmViewHost *host, const char *arg,
+                                 const DtmConfig *cfg, char *err, size_t errsz);
 
-bool ct_views_register(const char *type, CtViewFactory factory)
+bool dtm_views_register(const char *type, DtmViewFactory factory)
 {
     if (!type || !*type || !factory)
         return false;
@@ -33,7 +33,7 @@ bool ct_views_register(const char *type, CtViewFactory factory)
             return true;
         }
     }
-    if (g_nviews >= (int)CT_ARRAY_LEN(g_views))
+    if (g_nviews >= (int)DTM_ARRAY_LEN(g_views))
         return false;
     snprintf(g_views[g_nviews].type, sizeof g_views[g_nviews].type, "%s", type);
     g_views[g_nviews].factory = factory;
@@ -41,24 +41,24 @@ bool ct_views_register(const char *type, CtViewFactory factory)
     return true;
 }
 
-void ct_views_init(void)
+void dtm_views_init(void)
 {
     if (g_views_ready)
         return;
     g_views_ready = true;
-    ct_views_register("terminal", ct_view_terminal_new);
-    ct_views_register("dummy", ct_view_dummy_new);
-    ct_views_register("picture", ct_view_picture_new);
-    ct_views_register("image", ct_view_picture_new);
-    ct_views_register("browser", ct_view_browser_new);
-    ct_views_register("cef", ct_view_cef_new);
-    ct_views_register("greeting", ct_view_greeting_new);
+    dtm_views_register("terminal", dtm_view_terminal_new);
+    dtm_views_register("dummy", dtm_view_dummy_new);
+    dtm_views_register("picture", dtm_view_picture_new);
+    dtm_views_register("image", dtm_view_picture_new);
+    dtm_views_register("browser", dtm_view_browser_new);
+    dtm_views_register("cef", dtm_view_cef_new);
+    dtm_views_register("greeting", dtm_view_greeting_new);
 }
 
-CtPaneView *ct_view_create(const char *type, const char *arg, CtViewHost *host,
-                           const CtConfig *cfg, char *err, size_t errsz)
+DtmPaneView *dtm_view_create(const char *type, const char *arg, DtmViewHost *host,
+                           const DtmConfig *cfg, char *err, size_t errsz)
 {
-    ct_views_init();
+    dtm_views_init();
     if (!type || !*type)
         type = "terminal";
     for (int i = 0; i < g_nviews; i++) {
@@ -69,7 +69,7 @@ CtPaneView *ct_view_create(const char *type, const char *arg, CtViewHost *host,
     return NULL;
 }
 
-bool ct_view_parse_spec(const char *spec, char *type, size_t type_sz,
+bool dtm_view_parse_spec(const char *spec, char *type, size_t type_sz,
                         const char **arg)
 {
     if (arg)

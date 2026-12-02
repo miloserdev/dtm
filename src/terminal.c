@@ -1,4 +1,4 @@
-#include "cterm/terminal.h"
+#include "dtm/terminal.h"
 
 #include <ctype.h>
 #include <stdarg.h>
@@ -13,26 +13,26 @@ static const uint32_t k_dec_graphics[32] = {
     0x2502, 0x2264, 0x2265, 0x03C0, 0x2260, 0x00A3, 0x00B7, 0x0020,
 };
 
-static int arg(const CtCsi *c, int i, int def)
+static int arg(const DtmCsi *c, int i, int def)
 {
     if (i >= c->nparams)
         return def;
     return c->params[i] < 0 ? def : (int)c->params[i];
 }
 
-static int argn(const CtCsi *c, int i)
+static int argn(const DtmCsi *c, int i)
 {
     int v = arg(c, i, 1);
     return v < 1 ? 1 : v;
 }
 
-static void respond(CtTerminal *t, const char *s)
+static void respond(DtmTerminal *t, const char *s)
 {
     if (t->cb.write)
         t->cb.write(t->cb_user, s, strlen(s));
 }
 
-static void save_cursor(CtTerminal *t)
+static void save_cursor(DtmTerminal *t)
 {
     t->saved_row = t->cur_row;
     t->saved_col = t->cur_col;
@@ -44,12 +44,12 @@ static void save_cursor(CtTerminal *t)
     t->saved_valid = true;
 }
 
-static void restore_cursor(CtTerminal *t)
+static void restore_cursor(DtmTerminal *t)
 {
     if (!t->saved_valid)
         return;
-    t->cur_row = ct_clampi(t->saved_row, 0, t->grid->rows - 1);
-    t->cur_col = ct_clampi(t->saved_col, 0, t->grid->cols - 1);
+    t->cur_row = dtm_clampi(t->saved_row, 0, t->grid->rows - 1);
+    t->cur_col = dtm_clampi(t->saved_col, 0, t->grid->cols - 1);
     t->fg = t->saved_fg;
     t->bg = t->saved_bg;
     t->attrs = t->saved_attrs;
@@ -58,11 +58,11 @@ static void restore_cursor(CtTerminal *t)
     t->wrap_pending = false;
 }
 
-static void erase_cells(CtTerminal *t, int row, int col, int n)
+static void erase_cells(DtmTerminal *t, int row, int col, int n)
 {
     if (row < 0 || row >= t->grid->rows)
         return;
-    CtLine *line = ct_grid_visible_line(t->grid, row);
+    DtmLine *line = dtm_grid_visible_line(t->grid, row);
     if (!line)
         return;
     if (col < 0) {
@@ -74,29 +74,29 @@ static void erase_cells(CtTerminal *t, int row, int col, int n)
     if (col + n > line->cols)
         n = line->cols - col;
     for (int i = 0; i < n; i++) {
-        CtCell *c = &line->cells[col + i];
+        DtmCell *c = &line->cells[col + i];
         c->cp = ' ';
         c->comb = 0;
-        c->fg = CT_COLOR_DEFAULT;
+        c->fg = DTM_COLOR_DEFAULT;
         c->bg = t->bg;
         c->flags = 0;
     }
 }
 
-static void blank_rows(CtTerminal *t, int r0, int r1)
+static void blank_rows(DtmTerminal *t, int r0, int r1)
 {
     if (r0 < 0) r0 = 0;
     if (r1 >= t->grid->rows) r1 = t->grid->rows - 1;
     for (int r = r0; r <= r1; r++) {
-        CtLine *line = ct_grid_visible_line(t->grid, r);
+        DtmLine *line = dtm_grid_visible_line(t->grid, r);
         if (line)
-            ct_grid_blank_line(line, CT_COLOR_DEFAULT, t->bg, 0);
+            dtm_grid_blank_line(line, DTM_COLOR_DEFAULT, t->bg, 0);
     }
 }
 
-static void line_insert(CtTerminal *t, int col, int n)
+static void line_insert(DtmTerminal *t, int col, int n)
 {
-    CtLine *line = ct_grid_visible_line(t->grid, t->cur_row);
+    DtmLine *line = dtm_grid_visible_line(t->grid, t->cur_row);
     if (!line || n <= 0)
         return;
     if (col < 0) col = 0;
@@ -107,18 +107,18 @@ static void line_insert(CtTerminal *t, int col, int n)
     memmove(&line->cells[col + n], &line->cells[col],
             (size_t)(line->cols - col - n) * sizeof *line->cells);
     for (int i = 0; i < n; i++) {
-        CtCell *c = &line->cells[col + i];
+        DtmCell *c = &line->cells[col + i];
         c->cp = ' ';
         c->comb = 0;
-        c->fg = CT_COLOR_DEFAULT;
+        c->fg = DTM_COLOR_DEFAULT;
         c->bg = t->bg;
         c->flags = 0;
     }
 }
 
-static void line_delete(CtTerminal *t, int col, int n)
+static void line_delete(DtmTerminal *t, int col, int n)
 {
-    CtLine *line = ct_grid_visible_line(t->grid, t->cur_row);
+    DtmLine *line = dtm_grid_visible_line(t->grid, t->cur_row);
     if (!line || n <= 0)
         return;
     if (col < 0) col = 0;
@@ -129,34 +129,34 @@ static void line_delete(CtTerminal *t, int col, int n)
     memmove(&line->cells[col], &line->cells[col + n],
             (size_t)(line->cols - col - n) * sizeof *line->cells);
     for (int i = line->cols - n; i < line->cols; i++) {
-        CtCell *c = &line->cells[i];
+        DtmCell *c = &line->cells[i];
         c->cp = ' ';
         c->comb = 0;
-        c->fg = CT_COLOR_DEFAULT;
+        c->fg = DTM_COLOR_DEFAULT;
         c->bg = t->bg;
         c->flags = 0;
     }
 }
 
-static void linefeed(CtTerminal *t)
+static void linefeed(DtmTerminal *t)
 {
     t->wrap_pending = false;
     if (t->cur_row == t->bottom)
-        ct_grid_scroll_up(t->grid, t->top, t->bottom, 1);
+        dtm_grid_scroll_up(t->grid, t->top, t->bottom, 1);
     else if (t->cur_row < t->grid->rows - 1)
         t->cur_row++;
 }
 
-static void reverse_index(CtTerminal *t)
+static void reverse_index(DtmTerminal *t)
 {
     t->wrap_pending = false;
     if (t->cur_row == t->top)
-        ct_grid_scroll_down(t->grid, t->top, t->bottom, 1);
+        dtm_grid_scroll_down(t->grid, t->top, t->bottom, 1);
     else if (t->cur_row > 0)
         t->cur_row--;
 }
 
-static void tab_next(CtTerminal *t)
+static void tab_next(DtmTerminal *t)
 {
     int c = t->cur_col + 1;
     while (c < t->grid->cols - 1) {
@@ -170,7 +170,7 @@ static void tab_next(CtTerminal *t)
     t->wrap_pending = false;
 }
 
-static void tab_prev(CtTerminal *t)
+static void tab_prev(DtmTerminal *t)
 {
     int c = t->cur_col - 1;
     while (c > 0) {
@@ -182,23 +182,23 @@ static void tab_prev(CtTerminal *t)
     t->wrap_pending = false;
 }
 
-static uint32_t map_charset(CtTerminal *t, uint32_t cp)
+static uint32_t map_charset(DtmTerminal *t, uint32_t cp)
 {
     if (t->g0_charset && cp >= 0x60 && cp <= 0x7f)
         return k_dec_graphics[cp - 0x60];
     return cp;
 }
 
-static void combine_prev(CtTerminal *t, uint32_t cp)
+static void combine_prev(DtmTerminal *t, uint32_t cp)
 {
     int col = t->wrap_pending ? t->cur_col : t->cur_col - 1;
     if (col < 0)
         return;
-    CtLine *line = ct_grid_visible_line(t->grid, t->cur_row);
+    DtmLine *line = dtm_grid_visible_line(t->grid, t->cur_row);
     if (!line || col >= line->cols)
         return;
-    CtCell *cell = &line->cells[col];
-    if ((cell->flags & CT_ATTR_WIDE_CONT) && col > 0)
+    DtmCell *cell = &line->cells[col];
+    if ((cell->flags & DTM_ATTR_WIDE_CONT) && col > 0)
         cell = &line->cells[col - 1];
     if (cell->comb == 0)
         cell->comb = cp;
@@ -206,7 +206,7 @@ static void combine_prev(CtTerminal *t, uint32_t cp)
 
 static void do_print(void *user, uint32_t cp)
 {
-    CtTerminal *t = user;
+    DtmTerminal *t = user;
     cp = map_charset(t, cp);
 
     int w = wcwidth((wchar_t)cp);
@@ -234,26 +234,26 @@ static void do_print(void *user, uint32_t cp)
         }
     }
 
-    CtLine *line = ct_grid_visible_line(t->grid, t->cur_row);
+    DtmLine *line = dtm_grid_visible_line(t->grid, t->cur_row);
     if (!line)
         return;
     if (t->insert_mode)
         line_insert(t, t->cur_col, w);
 
-    CtCell *cell = &line->cells[t->cur_col];
+    DtmCell *cell = &line->cells[t->cur_col];
     cell->cp = cp;
     cell->comb = 0;
     cell->fg = t->fg;
     cell->bg = t->bg;
-    cell->flags = (uint16_t)((t->attrs & ~(CT_ATTR_WIDE | CT_ATTR_WIDE_CONT)) |
-                             (w == 2 ? CT_ATTR_WIDE : 0));
+    cell->flags = (uint16_t)((t->attrs & ~(DTM_ATTR_WIDE | DTM_ATTR_WIDE_CONT)) |
+                             (w == 2 ? DTM_ATTR_WIDE : 0));
     if (w == 2 && t->cur_col + 1 < line->cols) {
-        CtCell *c2 = &line->cells[t->cur_col + 1];
+        DtmCell *c2 = &line->cells[t->cur_col + 1];
         c2->cp = 0;
         c2->comb = 0;
         c2->fg = t->fg;
         c2->bg = t->bg;
-        c2->flags = CT_ATTR_WIDE_CONT;
+        c2->flags = DTM_ATTR_WIDE_CONT;
     }
 
     t->cur_col += w;
@@ -265,7 +265,7 @@ static void do_print(void *user, uint32_t cp)
 
 static void do_execute(void *user, uint8_t b)
 {
-    CtTerminal *t = user;
+    DtmTerminal *t = user;
     switch (b) {
     case 0x07:
         if (t->cb.bell)
@@ -298,14 +298,14 @@ static void do_execute(void *user, uint8_t b)
     }
 }
 
-static void alt_enter(CtTerminal *t, bool save)
+static void alt_enter(DtmTerminal *t, bool save)
 {
     if (t->in_alt)
         return;
     if (save)
         save_cursor(t);
-    ct_grid_resize(&t->alt, t->grid->rows, t->grid->cols);
-    ct_grid_clear(&t->alt);
+    dtm_grid_resize(&t->alt, t->grid->rows, t->grid->cols);
+    dtm_grid_clear(&t->alt);
     t->grid = &t->alt;
     t->in_alt = true;
     t->cur_row = 0;
@@ -316,7 +316,7 @@ static void alt_enter(CtTerminal *t, bool save)
     t->view_offset = 0;
 }
 
-static void alt_exit(CtTerminal *t, bool restore)
+static void alt_exit(DtmTerminal *t, bool restore)
 {
     if (!t->in_alt)
         return;
@@ -329,19 +329,19 @@ static void alt_exit(CtTerminal *t, bool restore)
     if (restore)
         restore_cursor(t);
     else {
-        t->cur_row = ct_clampi(t->cur_row, 0, t->rows - 1);
-        t->cur_col = ct_clampi(t->cur_col, 0, t->cols - 1);
+        t->cur_row = dtm_clampi(t->cur_row, 0, t->rows - 1);
+        t->cur_col = dtm_clampi(t->cur_col, 0, t->cols - 1);
     }
 }
 
-static void hard_reset(CtTerminal *t)
+static void hard_reset(DtmTerminal *t)
 {
-    ct_grid_reset(&t->main);
-    ct_grid_reset(&t->alt);
+    dtm_grid_reset(&t->main);
+    dtm_grid_reset(&t->alt);
     t->grid = &t->main;
     t->in_alt = false;
-    t->fg = CT_COLOR_DEFAULT;
-    t->bg = CT_COLOR_DEFAULT;
+    t->fg = DTM_COLOR_DEFAULT;
+    t->bg = DTM_COLOR_DEFAULT;
     t->attrs = 0;
     t->cur_row = 0;
     t->cur_col = 0;
@@ -366,17 +366,17 @@ static void hard_reset(CtTerminal *t)
     t->title[0] = '\0';
 }
 
-static void decaln(CtTerminal *t)
+static void decaln(DtmTerminal *t)
 {
     for (int r = 0; r < t->grid->rows; r++) {
-        CtLine *line = ct_grid_visible_line(t->grid, r);
+        DtmLine *line = dtm_grid_visible_line(t->grid, r);
         if (!line)
             continue;
         for (int c = 0; c < line->cols; c++) {
             line->cells[c].cp = 'E';
             line->cells[c].comb = 0;
-            line->cells[c].fg = CT_COLOR_DEFAULT;
-            line->cells[c].bg = CT_COLOR_DEFAULT;
+            line->cells[c].fg = DTM_COLOR_DEFAULT;
+            line->cells[c].bg = DTM_COLOR_DEFAULT;
             line->cells[c].flags = 0;
         }
     }
@@ -387,12 +387,12 @@ static void decaln(CtTerminal *t)
     t->wrap_pending = false;
 }
 
-static void do_sgr(CtTerminal *t, const CtCsi *c)
+static void do_sgr(DtmTerminal *t, const DtmCsi *c)
 {
     if (c->nparams == 0) {
         t->attrs = 0;
-        t->fg = CT_COLOR_DEFAULT;
-        t->bg = CT_COLOR_DEFAULT;
+        t->fg = DTM_COLOR_DEFAULT;
+        t->bg = DTM_COLOR_DEFAULT;
         return;
     }
     for (int i = 0; i < c->nparams; i++) {
@@ -400,41 +400,41 @@ static void do_sgr(CtTerminal *t, const CtCsi *c)
         switch (v) {
         case 0:
             t->attrs = 0;
-            t->fg = CT_COLOR_DEFAULT;
-            t->bg = CT_COLOR_DEFAULT;
+            t->fg = DTM_COLOR_DEFAULT;
+            t->bg = DTM_COLOR_DEFAULT;
             break;
-        case 1: t->attrs |= CT_ATTR_BOLD; break;
-        case 2: t->attrs |= CT_ATTR_DIM; break;
-        case 3: t->attrs |= CT_ATTR_ITALIC; break;
-        case 4: t->attrs |= CT_ATTR_UNDERLINE; break;
-        case 5: t->attrs |= CT_ATTR_BLINK; break;
-        case 7: t->attrs |= CT_ATTR_REVERSE; break;
-        case 8: t->attrs |= CT_ATTR_HIDDEN; break;
-        case 9: t->attrs |= CT_ATTR_STRIKE; break;
-        case 22: t->attrs &= (uint16_t)~(CT_ATTR_BOLD | CT_ATTR_DIM); break;
-        case 23: t->attrs &= (uint16_t)~CT_ATTR_ITALIC; break;
-        case 24: t->attrs &= (uint16_t)~CT_ATTR_UNDERLINE; break;
-        case 25: t->attrs &= (uint16_t)~CT_ATTR_BLINK; break;
-        case 27: t->attrs &= (uint16_t)~CT_ATTR_REVERSE; break;
-        case 28: t->attrs &= (uint16_t)~CT_ATTR_HIDDEN; break;
-        case 29: t->attrs &= (uint16_t)~CT_ATTR_STRIKE; break;
+        case 1: t->attrs |= DTM_ATTR_BOLD; break;
+        case 2: t->attrs |= DTM_ATTR_DIM; break;
+        case 3: t->attrs |= DTM_ATTR_ITALIC; break;
+        case 4: t->attrs |= DTM_ATTR_UNDERLINE; break;
+        case 5: t->attrs |= DTM_ATTR_BLINK; break;
+        case 7: t->attrs |= DTM_ATTR_REVERSE; break;
+        case 8: t->attrs |= DTM_ATTR_HIDDEN; break;
+        case 9: t->attrs |= DTM_ATTR_STRIKE; break;
+        case 22: t->attrs &= (uint16_t)~(DTM_ATTR_BOLD | DTM_ATTR_DIM); break;
+        case 23: t->attrs &= (uint16_t)~DTM_ATTR_ITALIC; break;
+        case 24: t->attrs &= (uint16_t)~DTM_ATTR_UNDERLINE; break;
+        case 25: t->attrs &= (uint16_t)~DTM_ATTR_BLINK; break;
+        case 27: t->attrs &= (uint16_t)~DTM_ATTR_REVERSE; break;
+        case 28: t->attrs &= (uint16_t)~DTM_ATTR_HIDDEN; break;
+        case 29: t->attrs &= (uint16_t)~DTM_ATTR_STRIKE; break;
         case 30: case 31: case 32: case 33:
         case 34: case 35: case 36: case 37:
-            t->fg = CT_COLOR_INDEX(v - 30);
+            t->fg = DTM_COLOR_INDEX(v - 30);
             break;
-        case 39: t->fg = CT_COLOR_DEFAULT; break;
+        case 39: t->fg = DTM_COLOR_DEFAULT; break;
         case 40: case 41: case 42: case 43:
         case 44: case 45: case 46: case 47:
-            t->bg = CT_COLOR_INDEX(v - 40);
+            t->bg = DTM_COLOR_INDEX(v - 40);
             break;
-        case 49: t->bg = CT_COLOR_DEFAULT; break;
+        case 49: t->bg = DTM_COLOR_DEFAULT; break;
         case 90: case 91: case 92: case 93:
         case 94: case 95: case 96: case 97:
-            t->fg = CT_COLOR_INDEX(v - 90 + 8);
+            t->fg = DTM_COLOR_INDEX(v - 90 + 8);
             break;
         case 100: case 101: case 102: case 103:
         case 104: case 105: case 106: case 107:
-            t->bg = CT_COLOR_INDEX(v - 100 + 8);
+            t->bg = DTM_COLOR_INDEX(v - 100 + 8);
             break;
         case 38:
         case 48: {
@@ -443,7 +443,7 @@ static void do_sgr(CtTerminal *t, const CtCsi *c)
             if (i + 1 < c->nparams && c->params[i + 1] == 5) {
                 int idx = arg(c, i + 2, -1);
                 if (idx >= 0 && idx <= 255) {
-                    color = CT_COLOR_INDEX(idx);
+                    color = DTM_COLOR_INDEX(idx);
                     have = true;
                 }
                 i += 2;
@@ -462,9 +462,9 @@ static void do_sgr(CtTerminal *t, const CtCsi *c)
                     i += 4;
                 }
                 if (r >= 0) {
-                    color = CT_COLOR_RGB(ct_clampi(r, 0, 255),
-                                         ct_clampi(g, 0, 255),
-                                         ct_clampi(b, 0, 255));
+                    color = DTM_COLOR_RGB(dtm_clampi(r, 0, 255),
+                                         dtm_clampi(g, 0, 255),
+                                         dtm_clampi(b, 0, 255));
                     have = true;
                 }
             }
@@ -482,7 +482,7 @@ static void do_sgr(CtTerminal *t, const CtCsi *c)
     }
 }
 
-static void set_private_mode(CtTerminal *t, int mode, bool on)
+static void set_private_mode(DtmTerminal *t, int mode, bool on)
 {
     switch (mode) {
     case 1: t->app_cursor_keys = on; break;
@@ -523,7 +523,7 @@ static void set_private_mode(CtTerminal *t, int mode, bool on)
     }
 }
 
-static void set_mode(CtTerminal *t, const CtCsi *c, bool on)
+static void set_mode(DtmTerminal *t, const DtmCsi *c, bool on)
 {
     if (c->priv == '?') {
         for (int i = 0; i < c->nparams; i++) {
@@ -542,9 +542,9 @@ static void set_mode(CtTerminal *t, const CtCsi *c, bool on)
     }
 }
 
-static void do_csi(void *user, const CtCsi *c)
+static void do_csi(void *user, const DtmCsi *c)
 {
-    CtTerminal *t = user;
+    DtmTerminal *t = user;
     int n = argn(c, 0);
 
     switch (c->final) {
@@ -552,36 +552,36 @@ static void do_csi(void *user, const CtCsi *c)
         line_insert(t, t->cur_col, n);
         break;
     case 'A':
-        t->cur_row = ct_clampi(t->cur_row - n, 0, t->grid->rows - 1);
+        t->cur_row = dtm_clampi(t->cur_row - n, 0, t->grid->rows - 1);
         t->wrap_pending = false;
         break;
     case 'B':
     case 'e':
-        t->cur_row = ct_clampi(t->cur_row + n, 0, t->grid->rows - 1);
+        t->cur_row = dtm_clampi(t->cur_row + n, 0, t->grid->rows - 1);
         t->wrap_pending = false;
         break;
     case 'C':
     case 'a':
-        t->cur_col = ct_clampi(t->cur_col + n, 0, t->grid->cols - 1);
+        t->cur_col = dtm_clampi(t->cur_col + n, 0, t->grid->cols - 1);
         t->wrap_pending = false;
         break;
     case 'D':
-        t->cur_col = ct_clampi(t->cur_col - n, 0, t->grid->cols - 1);
+        t->cur_col = dtm_clampi(t->cur_col - n, 0, t->grid->cols - 1);
         t->wrap_pending = false;
         break;
     case 'E':
-        t->cur_row = ct_clampi(t->cur_row + n, 0, t->grid->rows - 1);
+        t->cur_row = dtm_clampi(t->cur_row + n, 0, t->grid->rows - 1);
         t->cur_col = 0;
         t->wrap_pending = false;
         break;
     case 'F':
-        t->cur_row = ct_clampi(t->cur_row - n, 0, t->grid->rows - 1);
+        t->cur_row = dtm_clampi(t->cur_row - n, 0, t->grid->rows - 1);
         t->cur_col = 0;
         t->wrap_pending = false;
         break;
     case 'G':
     case '`':
-        t->cur_col = ct_clampi(arg(c, 0, 1) - 1, 0, t->grid->cols - 1);
+        t->cur_col = dtm_clampi(arg(c, 0, 1) - 1, 0, t->grid->cols - 1);
         t->wrap_pending = false;
         break;
     case 'H':
@@ -623,7 +623,7 @@ static void do_csi(void *user, const CtCsi *c)
         } else if (mode == 2) {
             blank_rows(t, 0, t->grid->rows - 1);
         } else if (mode == 3) {
-            ct_grid_clear_scrollback(t->grid);
+            dtm_grid_clear_scrollback(t->grid);
             t->view_offset = 0;
         }
         break;
@@ -640,11 +640,11 @@ static void do_csi(void *user, const CtCsi *c)
     }
     case 'L':
         if (t->cur_row >= t->top && t->cur_row <= t->bottom)
-            ct_grid_scroll_down(t->grid, t->cur_row, t->bottom, n);
+            dtm_grid_scroll_down(t->grid, t->cur_row, t->bottom, n);
         break;
     case 'M':
         if (t->cur_row >= t->top && t->cur_row <= t->bottom)
-            ct_grid_scroll_up(t->grid, t->cur_row, t->bottom, n);
+            dtm_grid_scroll_up(t->grid, t->cur_row, t->bottom, n);
         break;
     case 'P':
         line_delete(t, t->cur_col, n);
@@ -654,14 +654,14 @@ static void do_csi(void *user, const CtCsi *c)
         break;
     case 'S':
         if (n > t->grid->rows) n = t->grid->rows;
-        ct_grid_scroll_up(t->grid, t->top, t->bottom, n);
+        dtm_grid_scroll_up(t->grid, t->top, t->bottom, n);
         break;
     case 'T':
         if (n > t->grid->rows) n = t->grid->rows;
-        ct_grid_scroll_down(t->grid, t->top, t->bottom, n);
+        dtm_grid_scroll_down(t->grid, t->top, t->bottom, n);
         break;
     case 'd':
-        t->cur_row = ct_clampi(arg(c, 0, 1) - 1, 0, t->grid->rows - 1);
+        t->cur_row = dtm_clampi(arg(c, 0, 1) - 1, 0, t->grid->rows - 1);
         t->wrap_pending = false;
         break;
     case 'g': {
@@ -741,7 +741,7 @@ static void do_csi(void *user, const CtCsi *c)
 
 static void do_esc(void *user, uint8_t final, const char *inter)
 {
-    CtTerminal *t = user;
+    DtmTerminal *t = user;
 
     if (inter[0] == '#') {
         if (final == '8')
@@ -777,7 +777,7 @@ static void do_esc(void *user, uint8_t final, const char *inter)
 
 static void do_osc(void *user, const char *data, size_t len)
 {
-    CtTerminal *t = user;
+    DtmTerminal *t = user;
     size_t i = 0;
     unsigned code = 0;
     while (i < len && isdigit((unsigned char)data[i])) {
@@ -801,7 +801,7 @@ static void do_osc(void *user, const char *data, size_t len)
     }
 }
 
-static bool tabstops_alloc(CtTerminal *t, int cols, bool reset)
+static bool tabstops_alloc(DtmTerminal *t, int cols, bool reset)
 {
     uint8_t *p = calloc((size_t)cols, 1);
     if (!p)
@@ -819,8 +819,8 @@ static bool tabstops_alloc(CtTerminal *t, int cols, bool reset)
     return true;
 }
 
-bool ct_term_init(CtTerminal *t, int rows, int cols, int scrollback,
-                  CtTermCallbacks cb, void *cb_user)
+bool dtm_term_init(DtmTerminal *t, int rows, int cols, int scrollback,
+                  DtmTermCallbacks cb, void *cb_user)
 {
     memset(t, 0, sizeof *t);
     if (rows < 1) rows = 1;
@@ -830,15 +830,15 @@ bool ct_term_init(CtTerminal *t, int rows, int cols, int scrollback,
     t->cb = cb;
     t->cb_user = cb_user;
 
-    if (!ct_grid_init(&t->main, rows, cols, scrollback))
+    if (!dtm_grid_init(&t->main, rows, cols, scrollback))
         return false;
-    if (!ct_grid_init(&t->alt, rows, cols, 0)) {
-        ct_grid_free(&t->main);
+    if (!dtm_grid_init(&t->alt, rows, cols, 0)) {
+        dtm_grid_free(&t->main);
         return false;
     }
     if (!tabstops_alloc(t, cols, true)) {
-        ct_grid_free(&t->main);
-        ct_grid_free(&t->alt);
+        dtm_grid_free(&t->main);
+        dtm_grid_free(&t->alt);
         return false;
     }
     t->grid = &t->main;
@@ -847,7 +847,7 @@ bool ct_term_init(CtTerminal *t, int rows, int cols, int scrollback,
     t->autowrap = true;
     t->cursor_visible = true;
 
-    CtVtHost host = {
+    DtmVtHost host = {
         .user = t,
         .print = do_print,
         .execute = do_execute,
@@ -855,41 +855,41 @@ bool ct_term_init(CtTerminal *t, int rows, int cols, int scrollback,
         .esc = do_esc,
         .osc = do_osc,
     };
-    ct_vt_init(&t->vt, host);
+    dtm_vt_init(&t->vt, host);
     return true;
 }
 
-void ct_term_free(CtTerminal *t)
+void dtm_term_free(DtmTerminal *t)
 {
-    ct_grid_free(&t->main);
-    ct_grid_free(&t->alt);
+    dtm_grid_free(&t->main);
+    dtm_grid_free(&t->alt);
     free(t->tabstops);
     t->tabstops = NULL;
     t->ntabstops = 0;
 }
 
-void ct_term_feed(CtTerminal *t, const uint8_t *data, size_t n)
+void dtm_term_feed(DtmTerminal *t, const uint8_t *data, size_t n)
 {
-    ct_vt_feed(&t->vt, data, n);
+    dtm_vt_feed(&t->vt, data, n);
 }
 
-bool ct_term_resize(CtTerminal *t, int rows, int cols)
+bool dtm_term_resize(DtmTerminal *t, int rows, int cols)
 {
     if (rows < 1) rows = 1;
     if (cols < 1) cols = 1;
     if (rows == t->rows && cols == t->cols)
         return true;
 
-    CtGrid new_main, new_alt;
-    if (!ct_grid_resize_copy(&t->main, rows, cols, &new_main))
+    DtmGrid new_main, new_alt;
+    if (!dtm_grid_resize_copy(&t->main, rows, cols, &new_main))
         return false;
-    if (!ct_grid_resize_copy(&t->alt, rows, cols, &new_alt)) {
-        ct_grid_free(&new_main);
+    if (!dtm_grid_resize_copy(&t->alt, rows, cols, &new_alt)) {
+        dtm_grid_free(&new_main);
         return false;
     }
     int removed_top = t->rows > rows ? t->rows - rows : 0;
-    ct_grid_free(&t->main);
-    ct_grid_free(&t->alt);
+    dtm_grid_free(&t->main);
+    dtm_grid_free(&t->alt);
     t->main = new_main;
     t->alt = new_alt;
     t->rows = rows;
@@ -898,46 +898,46 @@ bool ct_term_resize(CtTerminal *t, int rows, int cols)
 
     t->top = 0;
     t->bottom = rows - 1;
-    t->cur_row = ct_clampi(t->cur_row - removed_top, 0, rows - 1);
-    t->cur_col = ct_clampi(t->cur_col, 0, cols - 1);
+    t->cur_row = dtm_clampi(t->cur_row - removed_top, 0, rows - 1);
+    t->cur_col = dtm_clampi(t->cur_col, 0, cols - 1);
     t->wrap_pending = false;
     int hist = t->grid->history;
-    t->view_offset = ct_clampi(t->view_offset, 0, hist);
+    t->view_offset = dtm_clampi(t->view_offset, 0, hist);
     return true;
 }
 
-void ct_term_scroll_view(CtTerminal *t, int delta)
+void dtm_term_scroll_view(DtmTerminal *t, int delta)
 {
     int hist = t->grid->history;
-    t->view_offset = ct_clampi(t->view_offset + delta, 0, hist);
+    t->view_offset = dtm_clampi(t->view_offset + delta, 0, hist);
 }
 
-void ct_term_scroll_to(CtTerminal *t, int offset)
+void dtm_term_scroll_to(DtmTerminal *t, int offset)
 {
-    t->view_offset = ct_clampi(offset, 0, t->grid->history);
+    t->view_offset = dtm_clampi(offset, 0, t->grid->history);
 }
 
-void ct_term_scroll_top(CtTerminal *t)
+void dtm_term_scroll_top(DtmTerminal *t)
 {
     t->view_offset = t->grid->history;
 }
 
-void ct_term_scroll_bottom(CtTerminal *t)
+void dtm_term_scroll_bottom(DtmTerminal *t)
 {
     t->view_offset = 0;
 }
 
-CtLine *ct_term_line(CtTerminal *t, int row)
+DtmLine *dtm_term_line(DtmTerminal *t, int row)
 {
-    return ct_grid_view_line(t->grid, t->view_offset, row);
+    return dtm_grid_view_line(t->grid, t->view_offset, row);
 }
 
-bool ct_term_cursor_on(const CtTerminal *t)
+bool dtm_term_cursor_on(const DtmTerminal *t)
 {
     return t->cursor_visible && t->view_offset == 0;
 }
 
-int ct_term_history(const CtTerminal *t)
+int dtm_term_history(const DtmTerminal *t)
 {
     return t->grid->history;
 }
@@ -983,7 +983,7 @@ static bool txt_put_cp(char **buf, size_t *len, size_t *cap, uint32_t cp)
     return txt_put(buf, len, cap, u8, (size_t)n);
 }
 
-char *ct_term_text_range(CtTerminal *t, int row0, int col0, int row1, int col1)
+char *dtm_term_text_range(DtmTerminal *t, int row0, int col0, int row1, int col1)
 {
     if (row0 > row1) {
         int tr = row0; row0 = row1; row1 = tr;
@@ -995,7 +995,7 @@ char *ct_term_text_range(CtTerminal *t, int row0, int col0, int row1, int col1)
         return NULL;
 
     for (int logical = row0; logical <= row1; logical++) {
-        CtLine *line = ct_grid_abs_line(t->grid, logical);
+        DtmLine *line = dtm_grid_abs_line(t->grid, logical);
         size_t row_start = len;
         if (line) {
             int c0 = logical == row0 ? col0 : 0;
@@ -1003,8 +1003,8 @@ char *ct_term_text_range(CtTerminal *t, int row0, int col0, int row1, int col1)
             if (c0 < 0) c0 = 0;
             if (c1 >= line->cols) c1 = line->cols - 1;
             for (int col = c0; col <= c1; col++) {
-                const CtCell *cell = &line->cells[col];
-                if (cell->flags & CT_ATTR_WIDE_CONT)
+                const DtmCell *cell = &line->cells[col];
+                if (cell->flags & DTM_ATTR_WIDE_CONT)
                     continue;
                 if (cell->cp == 0)
                     continue;
@@ -1054,10 +1054,10 @@ static size_t emit_fmt(char *out, size_t cap, size_t pos, const char *fmt, ...)
 static int xterm_mod(uint8_t mods)
 {
     int m = 1;
-    if (mods & CT_MOD_SHIFT) m += 1;
-    if (mods & CT_MOD_ALT) m += 2;
-    if (mods & CT_MOD_CTRL) m += 4;
-    if (mods & CT_MOD_SUPER) m += 8;
+    if (mods & DTM_MOD_SHIFT) m += 1;
+    if (mods & DTM_MOD_ALT) m += 2;
+    if (mods & DTM_MOD_CTRL) m += 4;
+    if (mods & DTM_MOD_SUPER) m += 8;
     return m;
 }
 
@@ -1076,12 +1076,12 @@ static int ctrl_byte(uint32_t key)
     return -1;
 }
 
-size_t ct_term_encode_key(CtTerminal *t, uint32_t keysym, uint8_t mods,
+size_t dtm_term_encode_key(DtmTerminal *t, uint32_t keysym, uint8_t mods,
                           char *out, size_t cap)
 {
     if (!out || cap == 0)
         return 0;
-    if (mods & CT_MOD_SUPER)
+    if (mods & DTM_MOD_SUPER)
         return 0;
 
     switch (keysym) {
@@ -1110,9 +1110,9 @@ size_t ct_term_encode_key(CtTerminal *t, uint32_t keysym, uint8_t mods,
     }
 
     size_t pos = 0;
-    bool alt = (mods & CT_MOD_ALT) != 0;
-    bool shift = (mods & CT_MOD_SHIFT) != 0;
-    bool ctrl = (mods & CT_MOD_CTRL) != 0;
+    bool alt = (mods & DTM_MOD_ALT) != 0;
+    bool shift = (mods & DTM_MOD_SHIFT) != 0;
+    bool ctrl = (mods & DTM_MOD_CTRL) != 0;
 
     if (alt)
         pos = emit_str(out, cap, pos, "\x1b");
@@ -1181,7 +1181,7 @@ size_t ct_term_encode_key(CtTerminal *t, uint32_t keysym, uint8_t mods,
     case XKB_KEY_F9: case XKB_KEY_F10: case XKB_KEY_F11: case XKB_KEY_F12: {
         static const int codes[] = {15, 17, 18, 19, 20, 21, 23, 24};
         int idx = (int)(keysym - XKB_KEY_F5);
-        if (idx < 0 || idx >= (int)CT_ARRAY_LEN(codes))
+        if (idx < 0 || idx >= (int)DTM_ARRAY_LEN(codes))
             return pos;
         if (xterm_mod(mods) > 1)
             return emit_fmt(out, cap, pos, "\x1b[%d;%d~", codes[idx],
@@ -1230,7 +1230,7 @@ size_t ct_term_encode_key(CtTerminal *t, uint32_t keysym, uint8_t mods,
     return pos;
 }
 
-size_t ct_term_encode_mouse(CtTerminal *t, int button, int col, int row,
+size_t dtm_term_encode_mouse(DtmTerminal *t, int button, int col, int row,
                             bool press, bool motion, uint8_t mods,
                             char *out, size_t cap)
 {
@@ -1242,9 +1242,9 @@ size_t ct_term_encode_mouse(CtTerminal *t, int button, int col, int row,
     int cb = button;
     if (motion)
         cb += 32;
-    if (mods & CT_MOD_SHIFT) cb += 4;
-    if (mods & CT_MOD_ALT) cb += 8;
-    if (mods & CT_MOD_CTRL) cb += 16;
+    if (mods & DTM_MOD_SHIFT) cb += 4;
+    if (mods & DTM_MOD_ALT) cb += 8;
+    if (mods & DTM_MOD_CTRL) cb += 16;
 
     if (t->mouse_sgr) {
         if (cap < 32)

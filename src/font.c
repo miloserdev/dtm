@@ -1,4 +1,4 @@
-#include "cterm/font.h"
+#include "dtm/font.h"
 
 #include <fontconfig/fontconfig.h>
 #include <ft2build.h>
@@ -9,15 +9,15 @@
 
 typedef struct {
     uint32_t key;
-    CtGlyph glyph;
+    DtmGlyph glyph;
     bool used;
 } GlyphSlot;
 
-struct CtFont {
+struct DtmFont {
     FT_Library lib;
     FT_Face face;
     FT_Face fallback;
-    CtFontMetrics metrics;
+    DtmFontMetrics metrics;
     GlyphSlot *cache;
     int cache_cap;
     int weight;       /* requested CSS weight 100..900 */
@@ -77,13 +77,13 @@ static uint32_t glyph_key(uint32_t cp, bool bold, bool italic)
     return cp | (bold ? 0x2000000u : 0u) | (italic ? 0x4000000u : 0u);
 }
 
-static void glyph_fill_empty(CtGlyph *g)
+static void glyph_fill_empty(DtmGlyph *g)
 {
     memset(g, 0, sizeof *g);
 }
 
-static bool glyph_load(CtFont *font, uint32_t cp, bool bold, bool italic,
-                       CtGlyph *out)
+static bool glyph_load(DtmFont *font, uint32_t cp, bool bold, bool italic,
+                       DtmGlyph *out)
 {
     FT_Face face = font->face;
     FT_UInt idx = FT_Get_Char_Index(face, cp);
@@ -142,7 +142,7 @@ static bool glyph_load(CtFont *font, uint32_t cp, bool bold, bool italic,
     return true;
 }
 
-static void glyph_cache_put(CtFont *font, uint32_t key, CtGlyph *g)
+static void glyph_cache_put(DtmFont *font, uint32_t key, DtmGlyph *g)
 {
     uint32_t idx = (key * 2654435761u) % (uint32_t)font->cache_cap;
     GlyphSlot *slot = &font->cache[idx];
@@ -153,16 +153,16 @@ static void glyph_cache_put(CtFont *font, uint32_t key, CtGlyph *g)
     slot->glyph = *g;
 }
 
-CtFont *ct_font_create(const char *family, int pt_size, float line_height,
+DtmFont *dtm_font_create(const char *family, int pt_size, float line_height,
                        char *err, size_t errsz)
 {
-    return ct_font_create_ex(family, pt_size, 400, line_height, err, errsz);
+    return dtm_font_create_ex(family, pt_size, 400, line_height, err, errsz);
 }
 
-CtFont *ct_font_create_ex(const char *family, int pt_size, int weight,
+DtmFont *dtm_font_create_ex(const char *family, int pt_size, int weight,
                           float line_height, char *err, size_t errsz)
 {
-    CtFont *font = calloc(1, sizeof *font);
+    DtmFont *font = calloc(1, sizeof *font);
     if (!font)
         return NULL;
     if (FT_Init_FreeType(&font->lib) != 0) {
@@ -199,7 +199,7 @@ CtFont *ct_font_create_ex(const char *family, int pt_size, int weight,
     font->cache = calloc((size_t)font->cache_cap, sizeof *font->cache);
     if (!font->cache) {
         snprintf(err, errsz, "out of memory");
-        ct_font_destroy(font);
+        dtm_font_destroy(font);
         return NULL;
     }
 
@@ -234,7 +234,7 @@ CtFont *ct_font_create_ex(const char *family, int pt_size, int weight,
     return font;
 }
 
-void ct_font_global_fini(void)
+void dtm_font_global_fini(void)
 {
     if (fc_init_done) {
         FcFini();
@@ -242,7 +242,7 @@ void ct_font_global_fini(void)
     }
 }
 
-void ct_font_destroy(CtFont *font)
+void dtm_font_destroy(DtmFont *font)
 {
     if (!font)
         return;
@@ -262,18 +262,18 @@ void ct_font_destroy(CtFont *font)
     free(font);
 }
 
-const CtFontMetrics *ct_font_metrics(const CtFont *font)
+const DtmFontMetrics *dtm_font_metrics(const DtmFont *font)
 {
     return &font->metrics;
 }
 
-int ct_font_advance(CtFont *font, uint32_t cp, bool bold, bool italic)
+int dtm_font_advance(DtmFont *font, uint32_t cp, bool bold, bool italic)
 {
-    const CtGlyph *g = ct_font_glyph(font, cp, bold, italic);
+    const DtmGlyph *g = dtm_font_glyph(font, cp, bold, italic);
     return g ? g->advance : 0;
 }
 
-const CtGlyph *ct_font_glyph(CtFont *font, uint32_t cp, bool bold, bool italic)
+const DtmGlyph *dtm_font_glyph(DtmFont *font, uint32_t cp, bool bold, bool italic)
 {
     if (!font || cp == 0)
         return NULL;
@@ -283,7 +283,7 @@ const CtGlyph *ct_font_glyph(CtFont *font, uint32_t cp, bool bold, bool italic)
     if (slot->used && slot->key == key)
         return &slot->glyph;
 
-    CtGlyph glyph;
+    DtmGlyph glyph;
     if (!glyph_load(font, cp, bold, italic, &glyph))
         return NULL;
     glyph_cache_put(font, key, &glyph);

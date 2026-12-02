@@ -1,8 +1,8 @@
-#include "cterm/layout.h"
+#include "dtm/layout.h"
 
-static CtPane *pane_new(CtTab *tab)
+static DtmPane *pane_new(DtmTab *tab)
 {
-    CtPane *p = calloc(1, sizeof *p);
+    DtmPane *p = calloc(1, sizeof *p);
     if (!p)
         return NULL;
     p->leaf = true;
@@ -12,7 +12,7 @@ static CtPane *pane_new(CtTab *tab)
     return p;
 }
 
-static void pane_free_tree(CtPane *p)
+static void pane_free_tree(DtmPane *p)
 {
     if (!p)
         return;
@@ -21,7 +21,7 @@ static void pane_free_tree(CtPane *p)
     free(p);
 }
 
-static bool tab_contains(CtPane *root, CtPane *p)
+static bool tab_contains(DtmPane *root, DtmPane *p)
 {
     if (!root)
         return false;
@@ -30,13 +30,13 @@ static bool tab_contains(CtPane *root, CtPane *p)
     return tab_contains(root->a, p) || tab_contains(root->b, p);
 }
 
-void ct_layout_init(CtLayout *l)
+void dtm_layout_init(DtmLayout *l)
 {
     memset(l, 0, sizeof *l);
     l->active = -1;
 }
 
-void ct_layout_free(CtLayout *l)
+void dtm_layout_free(DtmLayout *l)
 {
     for (int i = 0; i < l->ntabs; i++) {
         pane_free_tree(l->tabs[i]->root);
@@ -47,24 +47,24 @@ void ct_layout_free(CtLayout *l)
     l->active = -1;
 }
 
-CtTab *ct_layout_active(CtLayout *l)
+DtmTab *dtm_layout_active(DtmLayout *l)
 {
     if (l->active < 0 || l->active >= l->ntabs)
         return NULL;
     return l->tabs[l->active];
 }
 
-CtTab *ct_layout_tab_new(CtLayout *l)
+DtmTab *dtm_layout_tab_new(DtmLayout *l)
 {
     if (l->ntabs == l->cap) {
         int cap = l->cap ? l->cap * 2 : 4;
-        CtTab **tabs = realloc(l->tabs, (size_t)cap * sizeof *tabs);
+        DtmTab **tabs = realloc(l->tabs, (size_t)cap * sizeof *tabs);
         if (!tabs)
             return NULL;
         l->tabs = tabs;
         l->cap = cap;
     }
-    CtTab *tab = calloc(1, sizeof *tab);
+    DtmTab *tab = calloc(1, sizeof *tab);
     if (!tab)
         return NULL;
     tab->id = ++l->next_tab_id;
@@ -81,11 +81,11 @@ CtTab *ct_layout_tab_new(CtLayout *l)
     return tab;
 }
 
-bool ct_layout_tab_close(CtLayout *l, int index)
+bool dtm_layout_tab_close(DtmLayout *l, int index)
 {
     if (index < 0 || index >= l->ntabs)
         return false;
-    CtTab *tab = l->tabs[index];
+    DtmTab *tab = l->tabs[index];
     pane_free_tree(tab->root);
     free(tab);
     for (int i = index; i + 1 < l->ntabs; i++)
@@ -101,13 +101,13 @@ bool ct_layout_tab_close(CtLayout *l, int index)
     return true;
 }
 
-void ct_layout_tab_select(CtLayout *l, int index)
+void dtm_layout_tab_select(DtmLayout *l, int index)
 {
     if (index >= 0 && index < l->ntabs)
         l->active = index;
 }
 
-void ct_layout_tab_next(CtLayout *l, int delta)
+void dtm_layout_tab_next(DtmLayout *l, int delta)
 {
     if (l->ntabs <= 0)
         return;
@@ -117,7 +117,7 @@ void ct_layout_tab_next(CtLayout *l, int delta)
     l->active = idx;
 }
 
-int ct_layout_tab_index(CtLayout *l, CtTab *tab)
+int dtm_layout_tab_index(DtmLayout *l, DtmTab *tab)
 {
     if (!tab)
         return -1;
@@ -127,13 +127,13 @@ int ct_layout_tab_index(CtLayout *l, CtTab *tab)
     return -1;
 }
 
-CtPane *ct_layout_split(CtTab *tab, CtPane *leaf, CtSplitAxis axis)
+DtmPane *dtm_layout_split(DtmTab *tab, DtmPane *leaf, DtmSplitAxis axis)
 {
     if (!tab || !leaf || !leaf->leaf)
         return NULL;
 
-    CtPane *a = pane_new(tab);
-    CtPane *b = pane_new(tab);
+    DtmPane *a = pane_new(tab);
+    DtmPane *b = pane_new(tab);
     if (!a || !b) {
         free(a);
         free(b);
@@ -157,8 +157,8 @@ CtPane *ct_layout_split(CtTab *tab, CtPane *leaf, CtSplitAxis axis)
     return b;
 }
 
-void *ct_layout_close_pane(CtLayout *l, CtTab *tab, CtPane *leaf,
-                           CtPane **new_active)
+void *dtm_layout_close_pane(DtmLayout *l, DtmTab *tab, DtmPane *leaf,
+                           DtmPane **new_active)
 {
     (void)l;
     if (new_active)
@@ -167,7 +167,7 @@ void *ct_layout_close_pane(CtLayout *l, CtTab *tab, CtPane *leaf,
         return NULL;
 
     void *data = leaf->data;
-    CtPane *parent = leaf->parent;
+    DtmPane *parent = leaf->parent;
 
     if (!parent) {
         tab->root = NULL;
@@ -176,8 +176,8 @@ void *ct_layout_close_pane(CtLayout *l, CtTab *tab, CtPane *leaf,
         return data;
     }
 
-    CtPane *sibling = parent->a == leaf ? parent->b : parent->a;
-    CtPane *grand = parent->parent;
+    DtmPane *sibling = parent->a == leaf ? parent->b : parent->a;
+    DtmPane *grand = parent->parent;
     sibling->parent = grand;
     if (!grand) {
         tab->root = sibling;
@@ -189,13 +189,13 @@ void *ct_layout_close_pane(CtLayout *l, CtTab *tab, CtPane *leaf,
     free(leaf);
     free(parent);
 
-    tab->active = ct_layout_first_leaf(sibling);
+    tab->active = dtm_layout_first_leaf(sibling);
     if (new_active)
         *new_active = tab->active;
     return data;
 }
 
-static CtTab *tab_of(CtLayout *l, CtPane *node)
+static DtmTab *tab_of(DtmLayout *l, DtmPane *node)
 {
     if (!node)
         return NULL;
@@ -205,23 +205,23 @@ static CtTab *tab_of(CtLayout *l, CtPane *node)
     return NULL;
 }
 
-CtPane *ct_layout_move(CtLayout *l, CtPane *src, CtPane *dst,
-                       CtSplitAxis axis, bool new_on_a, void **moved_data)
+DtmPane *dtm_layout_move(DtmLayout *l, DtmPane *src, DtmPane *dst,
+                       DtmSplitAxis axis, bool new_on_a, void **moved_data)
 {
     if (moved_data)
         *moved_data = NULL;
     if (!l || !src || !dst || !src->leaf || !dst->leaf || src == dst)
         return NULL;
 
-    CtTab *src_tab = tab_of(l, src);
-    CtTab *dst_tab = tab_of(l, dst);
+    DtmTab *src_tab = tab_of(l, src);
+    DtmTab *dst_tab = tab_of(l, dst);
     if (!src_tab || !dst_tab)
         return NULL;
 
     /* Allocate replacement children first so removal is not destructive
      * if we are out of memory. */
-    CtPane *ca = pane_new(dst_tab);
-    CtPane *cb = pane_new(dst_tab);
+    DtmPane *ca = pane_new(dst_tab);
+    DtmPane *cb = pane_new(dst_tab);
     if (!ca || !cb) {
         free(ca);
         free(cb);
@@ -231,12 +231,12 @@ CtPane *ct_layout_move(CtLayout *l, CtPane *src, CtPane *dst,
 
     void *data = src->data;
     src->data = NULL;
-    CtPane *unused_active = NULL;
-    ct_layout_close_pane(l, src_tab, src, &unused_active);
+    DtmPane *unused_active = NULL;
+    dtm_layout_close_pane(l, src_tab, src, &unused_active);
     bool src_tab_empty = src_tab->root == NULL;
 
-    CtPane *inherit = new_on_a ? cb : ca;
-    CtPane *fresh = new_on_a ? ca : cb;
+    DtmPane *inherit = new_on_a ? cb : ca;
+    DtmPane *fresh = new_on_a ? ca : cb;
     inherit->data = dst->data;
     inherit->id = dst->id;
     fresh->data = data;
@@ -251,9 +251,9 @@ CtPane *ct_layout_move(CtLayout *l, CtPane *src, CtPane *dst,
     dst_tab->active = fresh;
 
     if (src_tab_empty)
-        ct_layout_tab_close(l, ct_layout_tab_index(l, src_tab));
+        dtm_layout_tab_close(l, dtm_layout_tab_index(l, src_tab));
 
-    int dst_idx = ct_layout_tab_index(l, dst_tab);
+    int dst_idx = dtm_layout_tab_index(l, dst_tab);
     if (dst_idx >= 0)
         l->active = dst_idx;
 
@@ -262,21 +262,21 @@ CtPane *ct_layout_move(CtLayout *l, CtPane *src, CtPane *dst,
     return fresh;
 }
 
-void ct_layout_focus(CtTab *tab, CtPane *pane)
+void dtm_layout_focus(DtmTab *tab, DtmPane *pane)
 {
     if (tab && pane && pane->leaf)
         tab->active = pane;
 }
 
-static void divider_scan(CtPane *p, float x, float y, int gap_x, int gap_y,
-                         CtPane **best, float *bestd, CtSplitAxis *axis)
+static void divider_scan(DtmPane *p, float x, float y, int gap_x, int gap_y,
+                         DtmPane **best, float *bestd, DtmSplitAxis *axis)
 {
     if (!p || p->leaf)
         return;
     if (p->a && p->b) {
-        int gap = p->axis == CT_SPLIT_X ? gap_x : gap_y;
+        int gap = p->axis == DTM_SPLIT_X ? gap_x : gap_y;
         float tol = fmaxf(4.0f, (float)gap * 0.5f + 4.0f);
-        if (p->axis == CT_SPLIT_X) {
+        if (p->axis == DTM_SPLIT_X) {
             float cx = (p->a->rect.x + p->a->rect.w + p->b->rect.x) * 0.5f;
             if (fabsf(x - cx) <= tol && y >= p->rect.y &&
                 y <= p->rect.y + p->rect.h) {
@@ -284,7 +284,7 @@ static void divider_scan(CtPane *p, float x, float y, int gap_x, int gap_y,
                 if (d < *bestd) {
                     *bestd = d;
                     *best = p;
-                    *axis = CT_SPLIT_X;
+                    *axis = DTM_SPLIT_X;
                 }
             }
         } else {
@@ -295,7 +295,7 @@ static void divider_scan(CtPane *p, float x, float y, int gap_x, int gap_y,
                 if (d < *bestd) {
                     *bestd = d;
                     *best = p;
-                    *axis = CT_SPLIT_Y;
+                    *axis = DTM_SPLIT_Y;
                 }
             }
         }
@@ -304,33 +304,33 @@ static void divider_scan(CtPane *p, float x, float y, int gap_x, int gap_y,
     divider_scan(p->b, x, y, gap_x, gap_y, best, bestd, axis);
 }
 
-CtPane *ct_layout_divider_at_ex(CtTab *tab, float x, float y, int gap_x,
-                                int gap_y, CtSplitAxis *axis)
+DtmPane *dtm_layout_divider_at_ex(DtmTab *tab, float x, float y, int gap_x,
+                                int gap_y, DtmSplitAxis *axis)
 {
     if (!tab || !tab->root)
         return NULL;
-    CtPane *best = NULL;
+    DtmPane *best = NULL;
     float bestd = 1e9f;
-    CtSplitAxis ax = CT_SPLIT_X;
+    DtmSplitAxis ax = DTM_SPLIT_X;
     divider_scan(tab->root, x, y, gap_x, gap_y, &best, &bestd, &ax);
     if (axis)
         *axis = ax;
     return best;
 }
 
-CtPane *ct_layout_divider_at(CtTab *tab, float x, float y, int gap,
-                             CtSplitAxis *axis)
+DtmPane *dtm_layout_divider_at(DtmTab *tab, float x, float y, int gap,
+                             DtmSplitAxis *axis)
 {
-    return ct_layout_divider_at_ex(tab, x, y, gap, gap, axis);
+    return dtm_layout_divider_at_ex(tab, x, y, gap, gap, axis);
 }
 
-bool ct_layout_drag_divider_ex(CtPane *split, float x, float y, int gap_x,
+bool dtm_layout_drag_divider_ex(DtmPane *split, float x, float y, int gap_x,
                                int gap_y)
 {
     if (!split || split->leaf)
         return false;
     float r = split->ratio;
-    if (split->axis == CT_SPLIT_X) {
+    if (split->axis == DTM_SPLIT_X) {
         float avail = split->rect.w - (float)gap_x;
         if (avail > 1.0f)
             r = (x - split->rect.x) / avail;
@@ -339,19 +339,19 @@ bool ct_layout_drag_divider_ex(CtPane *split, float x, float y, int gap_x,
         if (avail > 1.0f)
             r = (y - split->rect.y) / avail;
     }
-    r = ct_clampf(r, 0.05f, 0.95f);
+    r = dtm_clampf(r, 0.05f, 0.95f);
     if (fabsf(r - split->ratio) <= 0.002f)
         return false;
     split->ratio = r;
     return true;
 }
 
-bool ct_layout_drag_divider(CtPane *split, float x, float y, int gap)
+bool dtm_layout_drag_divider(DtmPane *split, float x, float y, int gap)
 {
-    return ct_layout_drag_divider_ex(split, x, y, gap, gap);
+    return dtm_layout_drag_divider_ex(split, x, y, gap, gap);
 }
 
-int ct_layout_drop_quadrant(const CtPane *target, float x, float y)
+int dtm_layout_drop_quadrant(const DtmPane *target, float x, float y)
 {
     if (!target || target->rect.w <= 0.0f || target->rect.h <= 0.0f)
         return 0;
@@ -362,9 +362,9 @@ int ct_layout_drop_quadrant(const CtPane *target, float x, float y)
     return ny < 0.0f ? 1 : 3;
 }
 
-CtRect ct_layout_quadrant_rect(const CtPane *target, int quad)
+DtmRect dtm_layout_quadrant_rect(const DtmPane *target, int quad)
 {
-    CtRect r = target->rect;
+    DtmRect r = target->rect;
     if (quad == 0) {
         r.w *= 0.5f;
     } else if (quad == 2) {
@@ -379,7 +379,7 @@ CtRect ct_layout_quadrant_rect(const CtPane *target, int quad)
     return r;
 }
 
-static void collect_leaves(CtPane *p, CtPane **out, int *n, int max)
+static void collect_leaves(DtmPane *p, DtmPane **out, int *n, int max)
 {
     if (!p || *n >= max)
         return;
@@ -391,21 +391,21 @@ static void collect_leaves(CtPane *p, CtPane **out, int *n, int max)
     collect_leaves(p->b, out, n, max);
 }
 
-void ct_layout_focus_dir(CtTab *tab, CtPane *from, int dx, int dy)
+void dtm_layout_focus_dir(DtmTab *tab, DtmPane *from, int dx, int dy)
 {
     if (!tab || !from)
         return;
-    CtPane *leaves[256];
+    DtmPane *leaves[256];
     int n = 0;
-    collect_leaves(tab->root, leaves, &n, (int)CT_ARRAY_LEN(leaves));
+    collect_leaves(tab->root, leaves, &n, (int)DTM_ARRAY_LEN(leaves));
 
     float fx = from->rect.x + from->rect.w * 0.5f;
     float fy = from->rect.y + from->rect.h * 0.5f;
-    CtPane *best = NULL;
+    DtmPane *best = NULL;
     float best_score = 1e30f;
 
     for (int i = 0; i < n; i++) {
-        CtPane *p = leaves[i];
+        DtmPane *p = leaves[i];
         if (p == from || !p->visible)
             continue;
         float cx = p->rect.x + p->rect.w * 0.5f;
@@ -440,13 +440,13 @@ void ct_layout_focus_dir(CtTab *tab, CtPane *from, int dx, int dy)
         tab->active = best;
 }
 
-void ct_layout_cycle_focus(CtTab *tab, int delta)
+void dtm_layout_cycle_focus(DtmTab *tab, int delta)
 {
     if (!tab || !tab->root || delta == 0)
         return;
-    CtPane *leaves[256];
+    DtmPane *leaves[256];
     int n = 0;
-    collect_leaves(tab->root, leaves, &n, (int)CT_ARRAY_LEN(leaves));
+    collect_leaves(tab->root, leaves, &n, (int)DTM_ARRAY_LEN(leaves));
     if (n == 0)
         return;
     int idx = -1;
@@ -464,25 +464,25 @@ void ct_layout_cycle_focus(CtTab *tab, int delta)
     tab->active = leaves[idx];
 }
 
-void ct_layout_resize_pane(CtTab *tab, CtPane *pane, int dx, int dy,
+void dtm_layout_resize_pane(DtmTab *tab, DtmPane *pane, int dx, int dy,
                            float amount)
 {
     if (!tab || !pane)
         return;
-    CtSplitAxis want = dx != 0 ? CT_SPLIT_X : CT_SPLIT_Y;
-    for (CtPane *p = pane->parent; p; p = p->parent) {
+    DtmSplitAxis want = dx != 0 ? DTM_SPLIT_X : DTM_SPLIT_Y;
+    for (DtmPane *p = pane->parent; p; p = p->parent) {
         if (p->leaf || p->axis != want)
             continue;
-        int d = want == CT_SPLIT_X ? dx : dy;
+        int d = want == DTM_SPLIT_X ? dx : dy;
         float delta = d > 0 ? amount : d < 0 ? -amount : 0.0f;
         if (delta == 0.0f)
             return;
-        p->ratio = ct_clampf(p->ratio + delta, 0.08f, 0.92f);
+        p->ratio = dtm_clampf(p->ratio + delta, 0.08f, 0.92f);
         return;
     }
 }
 
-static void mark_invisible(CtPane *p)
+static void mark_invisible(DtmPane *p)
 {
     if (!p)
         return;
@@ -491,26 +491,26 @@ static void mark_invisible(CtPane *p)
     mark_invisible(p->b);
 }
 
-static void compute_node(CtPane *p, CtRect r, int gap_x, int gap_y,
-                         int inset, CtPane *zoom)
+static void compute_node(DtmPane *p, DtmRect r, int gap_x, int gap_y,
+                         int inset, DtmPane *zoom)
 {
     if (!p)
         return;
     p->rect = r;
     if (p->leaf) {
-        p->content = ct_rect_inset(r, (float)inset);
+        p->content = dtm_rect_inset(r, (float)inset);
         p->visible = (zoom == NULL || zoom == p);
         return;
     }
 
-    float gap = p->axis == CT_SPLIT_X ? (float)gap_x : (float)gap_y;
-    float avail_x = r.w - (p->axis == CT_SPLIT_X ? gap : 0.0f);
-    float avail_y = r.h - (p->axis == CT_SPLIT_Y ? gap : 0.0f);
+    float gap = p->axis == DTM_SPLIT_X ? (float)gap_x : (float)gap_y;
+    float avail_x = r.w - (p->axis == DTM_SPLIT_X ? gap : 0.0f);
+    float avail_y = r.h - (p->axis == DTM_SPLIT_Y ? gap : 0.0f);
     if (avail_x < 0.0f) avail_x = 0.0f;
     if (avail_y < 0.0f) avail_y = 0.0f;
 
-    CtRect ra = r, rb = r;
-    if (p->axis == CT_SPLIT_X) {
+    DtmRect ra = r, rb = r;
+    if (p->axis == DTM_SPLIT_X) {
         float wa = floorf(avail_x * p->ratio);
         ra.w = wa;
         rb.x = r.x + wa + (float)gap;
@@ -525,8 +525,8 @@ static void compute_node(CtPane *p, CtRect r, int gap_x, int gap_y,
     compute_node(p->b, rb, gap_x, gap_y, inset, zoom);
 }
 
-void ct_layout_compute_ex(CtTab *tab, CtRect area, int gap_x, int gap_y,
-                          int inset, CtPane *zoom)
+void dtm_layout_compute_ex(DtmTab *tab, DtmRect area, int gap_x, int gap_y,
+                          int inset, DtmPane *zoom)
 {
     if (!tab || !tab->root)
         return;
@@ -534,39 +534,39 @@ void ct_layout_compute_ex(CtTab *tab, CtRect area, int gap_x, int gap_y,
     compute_node(tab->root, area, gap_x, gap_y, inset, zoom);
     if (zoom && zoom->leaf) {
         zoom->rect = area;
-        zoom->content = ct_rect_inset(area, (float)inset);
+        zoom->content = dtm_rect_inset(area, (float)inset);
         zoom->visible = true;
     }
 }
 
-void ct_layout_compute(CtTab *tab, CtRect area, int gap, int inset,
-                       CtPane *zoom)
+void dtm_layout_compute(DtmTab *tab, DtmRect area, int gap, int inset,
+                       DtmPane *zoom)
 {
-    ct_layout_compute_ex(tab, area, gap, gap, inset, zoom);
+    dtm_layout_compute_ex(tab, area, gap, gap, inset, zoom);
 }
 
-void ct_layout_each_leaf(CtTab *tab, CtLeafVisitor fn, void *user)
+void dtm_layout_each_leaf(DtmTab *tab, DtmLeafVisitor fn, void *user)
 {
     if (!tab || !fn)
         return;
-    CtPane *stack[256];
+    DtmPane *stack[256];
     int n = 0;
     if (tab->root)
         stack[n++] = tab->root;
     while (n > 0) {
-        CtPane *p = stack[--n];
+        DtmPane *p = stack[--n];
         if (p->leaf) {
             fn(p, user);
         } else {
-            if (p->b && n < (int)CT_ARRAY_LEN(stack))
+            if (p->b && n < (int)DTM_ARRAY_LEN(stack))
                 stack[n++] = p->b;
-            if (p->a && n < (int)CT_ARRAY_LEN(stack))
+            if (p->a && n < (int)DTM_ARRAY_LEN(stack))
                 stack[n++] = p->a;
         }
     }
 }
 
-CtPane *ct_layout_first_leaf(CtPane *pane)
+DtmPane *dtm_layout_first_leaf(DtmPane *pane)
 {
     while (pane && !pane->leaf)
         pane = pane->a;
