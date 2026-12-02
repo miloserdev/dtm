@@ -12,16 +12,6 @@ from Alacritty — with a few extras: an embedded Chromium (CEF) browser,
 image viewers, a startup greeting animation, and rendering straight to
 DRM/KMS or the framebuffer without any display server.
 
-Demo video: [dtm-demo.mp4](media/dtm-demo.mp4) (bashtop + embedded browser)
-
-## Screenshots
-
-| Greeting | Terminal (bashtop) | Embedded browser |
-|---|---|---|
-| ![greeting](media/greeting.png) | ![bashtop](media/bashtop.png) | ![browser](media/browser.png) |
-
-Demo videos: [greeting-demo.mp4](media/greeting-demo.mp4) ·
-[dtm-demo.mp4](media/dtm-demo.mp4)
 
 ## Features
 

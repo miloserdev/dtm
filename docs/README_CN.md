@@ -10,16 +10,6 @@ Tilix（分屏与标签页），控制台控制模型取自 dwm（Super 键 tag�
 另外还提供：内嵌 Chromium（CEF）浏览器、图片查看器、启动问候动画，并且可以在
 没有显示服务器的情况下直接渲染到 DRM/KMS 或 framebuffer。
 
-演示视频：docs/media/dtm-demo.mp4（bashtop + 内嵌浏览器）
-
-## 截图
-
-| 问候界面 | 终端（bashtop） | 内嵌浏览器 |
-|---|---|---|
-| ![greeting](media/greeting.png) | ![bashtop](media/bashtop.png) | ![browser](media/browser.png) |
-
-演示视频：[greeting-demo.mp4](media/greeting-demo.mp4) ·
-[dtm-demo.mp4](media/dtm-demo.mp4)
 
 ## 特性
 
