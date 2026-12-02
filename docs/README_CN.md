@@ -2,7 +2,7 @@
 
 # DTM — Dynamic Tiling Manager（动态平铺管理器）
 
-[English](README_EN.md) | **简体中文**
+[English](https://github.com/miloserdev/dtm/blob/master/docs/README_EN.md) | **简体中文**
 
 DTM 是一个用 C11 编写的、以键盘驱动的 Linux 平铺终端模拟器。布局模型取自
 Tilix（分屏与标签页），控制台控制模型取自 dwm（Super 键 tag、`MOD+Shift+N`

@@ -2,7 +2,7 @@
 
 # DTM — Dynamic Tiling Manager
 
-**English** | [简体中文](README_CN.md)
+**English** | [简体中文](https://github.com/miloserdev/dtm/blob/master/docs/README_CN.md)
 
 DTM is a keyboard-driven, tiled terminal emulator for Linux written in C11.
 It takes its layout model from Tilix (splits and tabs), its console control
