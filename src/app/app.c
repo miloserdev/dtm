@@ -91,7 +91,7 @@ bool app_init(App *a, CtConfig *cfg) {
   if (a->win_h <= 0)
     a->win_h = cfg->height;
 
-  if (!spawn_tab(a)) {
+  if (!spawn_tab_spec(a, cfg->greeting ? "greeting" : NULL)) {
     snprintf(a->err, sizeof a->err, "cannot create initial tab");
     return false;
   }
@@ -331,6 +331,12 @@ int ct_app_run(CtConfig *cfg) {
     bool animated = cfg->cursor_blink || cfg->glow > 0.0f ||
                     cfg->status_animation || cfg->tab_marquee ||
                     cfg->cursor_trail;
+    {
+      CtTab *at = ct_layout_active(&app.layout);
+      PaneRt *art = at && at->active ? at->active->data : NULL;
+      if (art && art->view && art->view->vt->animated)
+        animated = true;
+    }
     double ambient_interval =
         animated && app.be->present_interval > 0.0f
             ? (double)app.be->present_interval

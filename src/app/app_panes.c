@@ -103,6 +103,19 @@ void host_open_view(void *user, const char *spec) {
   rt->app->dirty = true;
 }
 
+void host_replace(void *user, const char *spec) {
+  PaneRt *rt = user;
+  if (!rt || !rt->app)
+    return;
+  char type[24];
+  const char *arg = NULL;
+  if (!spec || !*spec)
+    spec = "terminal";
+  if (!ct_view_parse_spec(spec, type, sizeof type, &arg))
+    return;
+  app_change_view(rt->app, rt, type, arg);
+}
+
 void app_free_rt(App *a, PaneRt *rt) {
   (void)a;
   if (!rt)
@@ -168,6 +181,7 @@ PaneRt *spawn_view_rt(App *a, CtTab *tab, CtPane *pane,
   rt->host.clipboard_get = host_clip_get;
   rt->host.clipboard_set = host_clip_set;
   rt->host.open_view = host_open_view;
+  rt->host.replace = host_replace;
 
   char type[24];
   const char *arg = NULL;

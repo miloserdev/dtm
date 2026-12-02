@@ -21,6 +21,9 @@ typedef struct CtConfig {
     char shell[256];        /* empty: $SHELL, then /bin/sh */
     char term[32];          /* TERM value for children */
     int scrollback;
+    bool greeting;          /* animated greeting instead of the terminal */
+    float greeting_speed;   /* animation steps per second */
+    char greeting_art[512]; /* optional frames file; empty: built-in sun */
 
     char display_device[64];    /* auto or /dev/dri/cardN */
     char cef_root[512];         /* CEF distro root; empty: ./cef */

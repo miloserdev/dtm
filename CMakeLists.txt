@@ -60,6 +60,7 @@ set(CTERM_CORE_SRC
     modules/dummy/view_dummy.c
     modules/browser/view_browser.c
     modules/browser/view_cef.c
+    modules/greeting/view_greeting.c
     src/commands.c
 )
 

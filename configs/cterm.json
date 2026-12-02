@@ -3,6 +3,9 @@
   "shell": "",
   "term": "xterm-256color",
   "scrollback": 10000,
+  "greeting": false,
+  "greeting_speed": 10,
+  "greeting_art": "",
   "cef": {
     "library": "cef/libcef.so",
     "resources": "cef",
@@ -73,7 +76,24 @@
     "tabbar_background": "#0b0d10",
     "border": "#2e3440",
     "border_active": "#88c0d0",
-    "palette": ["#3b4252", "#bf616a", "#a3be8c", "#ebcb8b", "#81a1c1", "#b48ead", "#88c0d0", "#e5e9f0", "#4c566a", "#bf616a", "#a3be8c", "#ebcb8b", "#81a1c1", "#b48ead", "#8fbcbb", "#eceff4"]
+    "palette": [
+      "#3b4252",
+      "#bf616a",
+      "#a3be8c",
+      "#ebcb8b",
+      "#81a1c1",
+      "#b48ead",
+      "#88c0d0",
+      "#e5e9f0",
+      "#4c566a",
+      "#bf616a",
+      "#a3be8c",
+      "#ebcb8b",
+      "#81a1c1",
+      "#b48ead",
+      "#8fbcbb",
+      "#eceff4"
+    ]
   },
   "effects": {
     "glow": 0.45,
@@ -84,540 +104,685 @@
     "cursor_trail": false,
     "blur": true
   },
-  "keybindings": [{
+  "keybindings": [
+    {
       "key": "alt+x",
       "action": "command.open"
-    }, {
+    },
+    {
       "key": "ctrl+shift+p",
       "action": "command.open"
-    }, {
+    },
+    {
       "key": "f6",
       "action": "theme.toggle"
-    }, {
+    },
+    {
       "mode": "normal",
       "key": "ctrl+shift+b",
       "action": "tabbar.toggle"
-    }, {
+    },
+    {
       "mode": "normal",
       "key": "ctrl+shift+j",
       "action": "statusbar.toggle"
-    }, {
+    },
+    {
       "mode": "normal",
       "key": "ctrl+shift+n",
       "action": "viewnames.toggle"
-    }, {
+    },
+    {
       "key": "ctrl+shift+t",
       "action": "tab.new"
-    }, {
+    },
+    {
       "key": "ctrl+shift+q",
       "action": "quit"
-    }, {
+    },
+    {
       "key": "ctrl+shift+c",
       "action": "clipboard.copy"
-    }, {
+    },
+    {
       "key": "ctrl+shift+v",
       "action": "clipboard.paste"
-    }, {
+    },
+    {
       "key": "ctrl+shift+z",
       "action": "pane.zoom"
-    }, {
+    },
+    {
       "key": "ctrl+shift+right",
       "action": "tab.next"
-    }, {
+    },
+    {
       "key": "ctrl+shift+left",
       "action": "tab.prev"
-    }, {
+    },
+    {
       "key": "ctrl+alt+1",
       "action": "tab.send:1"
-    }, {
+    },
+    {
       "key": "ctrl+alt+2",
       "action": "tab.send:2"
-    }, {
+    },
+    {
       "key": "ctrl+alt+3",
       "action": "tab.send:3"
-    }, {
+    },
+    {
       "key": "ctrl+alt+4",
       "action": "tab.send:4"
-    }, {
+    },
+    {
       "key": "ctrl+alt+5",
       "action": "tab.send:5"
-    }, {
+    },
+    {
       "key": "ctrl+alt+6",
       "action": "tab.send:6"
-    }, {
+    },
+    {
       "key": "ctrl+alt+7",
       "action": "tab.send:7"
-    }, {
+    },
+    {
       "key": "ctrl+alt+8",
       "action": "tab.send:8"
-    }, {
+    },
+    {
       "key": "ctrl+alt+9",
       "action": "tab.send:9"
-    }, {
+    },
+    {
       "key": "alt+shift+left",
       "action": "view.back"
-    }, {
+    },
+    {
       "key": "alt+shift+right",
       "action": "view.forward"
-    }, {
+    },
+    {
       "key": "alt+shift+r",
       "action": "view.reload"
-    }, {
+    },
+    {
       "key": "alt+left",
       "action": "pane.focus_left"
-    }, {
+    },
+    {
       "key": "alt+right",
       "action": "pane.focus_right"
-    }, {
+    },
+    {
       "key": "alt+up",
       "action": "pane.focus_up"
-    }, {
+    },
+    {
       "key": "alt+down",
       "action": "pane.focus_down"
-    }, {
+    },
+    {
       "key": "ctrl+tab",
       "action": "pane.next"
-    }, {
+    },
+    {
       "key": "ctrl+shift+tab",
       "action": "pane.prev"
-    }, {
+    },
+    {
       "key": "alt+pageup",
       "action": "pane.prev"
-    }, {
+    },
+    {
       "key": "alt+pagedown",
       "action": "pane.next"
-    }, {
+    },
+    {
       "key": "alt+h",
       "action": "pane.split_horizontal"
-    }, {
+    },
+    {
       "key": "alt+v",
       "action": "pane.split_vertical"
-    }, {
+    },
+    {
       "key": "alt+w",
       "action": "pane.close"
-    }, {
+    },
+    {
       "key": "ctrl+p",
       "action": "mode.pane"
-    }, {
+    },
+    {
       "key": "ctrl+t",
       "action": "mode.tab"
-    }, {
+    },
+    {
       "key": "ctrl+n",
       "action": "mode.resize"
-    }, {
+    },
+    {
       "key": "shift+pageup",
       "action": "scroll.page_up"
-    }, {
+    },
+    {
       "key": "shift+pagedown",
       "action": "scroll.page_down"
-    }, {
+    },
+    {
       "mode": "pane",
       "key": "h",
       "action": "pane.focus_left"
-    }, {
+    },
+    {
       "mode": "pane",
       "key": "alt+x",
       "action": "command.open"
-    }, {
+    },
+    {
       "mode": "pane",
       "key": "f6",
       "action": "theme.toggle"
-    }, {
+    },
+    {
       "mode": "pane",
       "key": "ctrl+shift+b",
       "action": "tabbar.toggle"
-    }, {
+    },
+    {
       "mode": "pane",
       "key": "ctrl+shift+j",
       "action": "statusbar.toggle"
-    }, {
+    },
+    {
       "mode": "pane",
       "key": "ctrl+shift+n",
       "action": "viewnames.toggle"
-    }, {
+    },
+    {
       "mode": "pane",
       "key": "tab",
       "action": "pane.next"
-    }, {
+    },
+    {
       "mode": "pane",
       "key": "shift+tab",
       "action": "pane.prev"
-    }, {
+    },
+    {
       "mode": "pane",
       "key": "j",
       "action": "pane.focus_down"
-    }, {
+    },
+    {
       "mode": "pane",
       "key": "k",
       "action": "pane.focus_up"
-    }, {
+    },
+    {
       "mode": "pane",
       "key": "l",
       "action": "pane.focus_right"
-    }, {
+    },
+    {
       "mode": "pane",
       "key": "n",
       "action": "pane.split_horizontal"
-    }, {
+    },
+    {
       "mode": "pane",
       "key": "v",
       "action": "pane.split_vertical"
-    }, {
+    },
+    {
       "mode": "pane",
       "key": "x",
       "action": "pane.close"
-    }, {
+    },
+    {
       "mode": "pane",
       "key": "z",
       "action": "pane.zoom"
-    }, {
+    },
+    {
       "mode": "pane",
       "key": "r",
       "action": "mode.resize"
-    }, {
+    },
+    {
       "mode": "pane",
       "key": "t",
       "action": "mode.tab"
-    }, {
+    },
+    {
       "mode": "pane",
       "key": "s",
       "action": "mode.scroll"
-    }, {
+    },
+    {
       "mode": "pane",
       "key": "escape",
       "action": "mode.exit"
-    }, {
+    },
+    {
       "mode": "pane",
       "key": "q",
       "action": "mode.exit"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "n",
       "action": "tab.new"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "alt+x",
       "action": "command.open"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "f6",
       "action": "theme.toggle"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "ctrl+shift+b",
       "action": "tabbar.toggle"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "ctrl+shift+j",
       "action": "statusbar.toggle"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "ctrl+shift+n",
       "action": "viewnames.toggle"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "x",
       "action": "tab.close"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "h",
       "action": "tab.prev"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "l",
       "action": "tab.next"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "1",
       "action": "tab.select:1"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "2",
       "action": "tab.select:2"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "3",
       "action": "tab.select:3"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "4",
       "action": "tab.select:4"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "5",
       "action": "tab.select:5"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "6",
       "action": "tab.select:6"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "7",
       "action": "tab.select:7"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "8",
       "action": "tab.select:8"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "9",
       "action": "tab.select:9"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "shift+1",
       "action": "tab.send:1"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "shift+2",
       "action": "tab.send:2"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "shift+3",
       "action": "tab.send:3"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "shift+4",
       "action": "tab.send:4"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "shift+5",
       "action": "tab.send:5"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "shift+6",
       "action": "tab.send:6"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "shift+7",
       "action": "tab.send:7"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "shift+8",
       "action": "tab.send:8"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "shift+9",
       "action": "tab.send:9"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "escape",
       "action": "mode.exit"
-    }, {
+    },
+    {
       "mode": "tab",
       "key": "q",
       "action": "mode.exit"
-    }, {
+    },
+    {
       "mode": "resize",
       "key": "h",
       "action": "pane.resize_left"
-    }, {
+    },
+    {
       "mode": "resize",
       "key": "alt+x",
       "action": "command.open"
-    }, {
+    },
+    {
       "mode": "resize",
       "key": "f6",
       "action": "theme.toggle"
-    }, {
+    },
+    {
       "mode": "resize",
       "key": "ctrl+shift+b",
       "action": "tabbar.toggle"
-    }, {
+    },
+    {
       "mode": "resize",
       "key": "ctrl+shift+j",
       "action": "statusbar.toggle"
-    }, {
+    },
+    {
       "mode": "resize",
       "key": "ctrl+shift+n",
       "action": "viewnames.toggle"
-    }, {
+    },
+    {
       "mode": "resize",
       "key": "l",
       "action": "pane.resize_right"
-    }, {
+    },
+    {
       "mode": "resize",
       "key": "k",
       "action": "pane.resize_up"
-    }, {
+    },
+    {
       "mode": "resize",
       "key": "j",
       "action": "pane.resize_down"
-    }, {
+    },
+    {
       "mode": "resize",
       "key": "escape",
       "action": "mode.exit"
-    }, {
+    },
+    {
       "mode": "resize",
       "key": "q",
       "action": "mode.exit"
-    }, {
+    },
+    {
       "mode": "scroll",
       "key": "k",
       "action": "scroll.up"
-    }, {
+    },
+    {
       "mode": "scroll",
       "key": "alt+x",
       "action": "command.open"
-    }, {
+    },
+    {
       "mode": "scroll",
       "key": "f6",
       "action": "theme.toggle"
-    }, {
+    },
+    {
       "mode": "scroll",
       "key": "ctrl+shift+b",
       "action": "tabbar.toggle"
-    }, {
+    },
+    {
       "mode": "scroll",
       "key": "ctrl+shift+j",
       "action": "statusbar.toggle"
-    }, {
+    },
+    {
       "mode": "scroll",
       "key": "ctrl+shift+n",
       "action": "viewnames.toggle"
-    }, {
+    },
+    {
       "mode": "scroll",
       "key": "j",
       "action": "scroll.down"
-    }, {
+    },
+    {
       "mode": "scroll",
       "key": "u",
       "action": "scroll.page_up"
-    }, {
+    },
+    {
       "mode": "scroll",
       "key": "d",
       "action": "scroll.page_down"
-    }, {
+    },
+    {
       "mode": "scroll",
       "key": "g",
       "action": "scroll.top"
-    }, {
+    },
+    {
       "mode": "scroll",
       "key": "shift+g",
       "action": "scroll.bottom"
-    }, {
+    },
+    {
       "mode": "scroll",
       "key": "escape",
       "action": "mode.exit"
-    }, {
+    },
+    {
       "mode": "scroll",
       "key": "q",
       "action": "mode.exit"
-    }],
-  "tty_keybindings": [{
+    }
+  ],
+  "tty_keybindings": [
+    {
       "key": "super+return",
       "mode": "normal",
       "action": "pane.zoom"
-    }, {
+    },
+    {
       "key": "super+shift+return",
       "mode": "normal",
       "action": "tab.new"
-    }, {
+    },
+    {
       "key": "super+p",
       "mode": "normal",
       "action": "command.open"
-    }, {
+    },
+    {
       "key": "super+b",
       "mode": "normal",
       "action": "bars.toggle"
-    }, {
+    },
+    {
       "key": "super+j",
       "mode": "normal",
       "action": "pane.next"
-    }, {
+    },
+    {
       "key": "super+k",
       "mode": "normal",
       "action": "pane.prev"
-    }, {
+    },
+    {
       "key": "super+tab",
       "mode": "normal",
       "action": "tab.prev"
-    }, {
+    },
+    {
       "key": "super+shift+c",
       "mode": "normal",
       "action": "pane.close"
-    }, {
+    },
+    {
       "key": "super+h",
       "mode": "normal",
       "action": "pane.resize_left"
-    }, {
+    },
+    {
       "key": "super+l",
       "mode": "normal",
       "action": "pane.resize_right"
-    }, {
+    },
+    {
       "key": "super+m",
       "mode": "normal",
       "action": "pane.zoom"
-    }, {
+    },
+    {
       "key": "super+1",
       "mode": "normal",
       "action": "tab.select:1"
-    }, {
+    },
+    {
       "key": "super+2",
       "mode": "normal",
       "action": "tab.select:2"
-    }, {
+    },
+    {
       "key": "super+3",
       "mode": "normal",
       "action": "tab.select:3"
-    }, {
+    },
+    {
       "key": "super+4",
       "mode": "normal",
       "action": "tab.select:4"
-    }, {
+    },
+    {
       "key": "super+5",
       "mode": "normal",
       "action": "tab.select:5"
-    }, {
+    },
+    {
       "key": "super+6",
       "mode": "normal",
       "action": "tab.select:6"
-    }, {
+    },
+    {
       "key": "super+7",
       "mode": "normal",
       "action": "tab.select:7"
-    }, {
+    },
+    {
       "key": "super+8",
       "mode": "normal",
       "action": "tab.select:8"
-    }, {
+    },
+    {
       "key": "super+9",
       "mode": "normal",
       "action": "tab.select:9"
-    }, {
+    },
+    {
       "key": "super+shift+1",
       "mode": "normal",
       "action": "tab.send:1"
-    }, {
+    },
+    {
       "key": "super+shift+2",
       "mode": "normal",
       "action": "tab.send:2"
-    }, {
+    },
+    {
       "key": "super+shift+3",
       "mode": "normal",
       "action": "tab.send:3"
-    }, {
+    },
+    {
       "key": "super+shift+4",
       "mode": "normal",
       "action": "tab.send:4"
-    }, {
+    },
+    {
       "key": "super+shift+5",
       "mode": "normal",
       "action": "tab.send:5"
-    }, {
+    },
+    {
       "key": "super+shift+6",
       "mode": "normal",
       "action": "tab.send:6"
-    }, {
+    },
+    {
       "key": "super+shift+7",
       "mode": "normal",
       "action": "tab.send:7"
-    }, {
+    },
+    {
       "key": "super+shift+8",
       "mode": "normal",
       "action": "tab.send:8"
-    }, {
+    },
+    {
       "key": "super+shift+9",
       "mode": "normal",
       "action": "tab.send:9"
-    }]
+    }
+  ]
 }

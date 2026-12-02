@@ -18,6 +18,8 @@ typedef struct CtViewHost {
     bool (*clipboard_set)(void *user, const char *text);
     /* Ask the app to open another view next to this one (popups, links). */
     void (*open_view)(void *user, const char *spec);
+    /* Ask the app to replace this view with another spec (greeting). */
+    void (*replace)(void *user, const char *spec);
 } CtViewHost;
 
 typedef enum {
@@ -49,6 +51,7 @@ typedef struct CtViewVtbl {
     void (*pump)(CtPaneView *view);
     void (*flush)(CtPaneView *view);
     bool (*dead)(CtPaneView *view);
+    bool animated; /* needs continuous redraws */
 } CtViewVtbl;
 
 struct CtPaneView {

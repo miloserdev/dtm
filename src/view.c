@@ -20,6 +20,8 @@ CtPaneView *ct_view_browser_new(CtViewHost *host, const char *arg,
                                 size_t errsz);
 CtPaneView *ct_view_cef_new(CtViewHost *host, const char *arg,
                             const CtConfig *cfg, char *err, size_t errsz);
+CtPaneView *ct_view_greeting_new(CtViewHost *host, const char *arg,
+                                 const CtConfig *cfg, char *err, size_t errsz);
 
 bool ct_views_register(const char *type, CtViewFactory factory)
 {
@@ -50,6 +52,7 @@ void ct_views_init(void)
     ct_views_register("image", ct_view_picture_new);
     ct_views_register("browser", ct_view_browser_new);
     ct_views_register("cef", ct_view_cef_new);
+    ct_views_register("greeting", ct_view_greeting_new);
 }
 
 CtPaneView *ct_view_create(const char *type, const char *arg, CtViewHost *host,

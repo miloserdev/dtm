@@ -194,6 +194,9 @@ void ct_config_defaults(CtConfig *cfg)
     copy_str(cfg->backend, sizeof cfg->backend, "auto");
     copy_str(cfg->term, sizeof cfg->term, "xterm-256color");
     cfg->scrollback = 10000;
+    cfg->greeting = false;
+    cfg->greeting_speed = 10.0f;
+    copy_str(cfg->greeting_art, sizeof cfg->greeting_art, "");
     copy_str(cfg->display_device, sizeof cfg->display_device, "auto");
     copy_str(cfg->cef_root, sizeof cfg->cef_root, "");
     cfg->cef_toolbar = true;
@@ -371,6 +374,15 @@ static void apply_json(CtConfig *cfg, const cJSON *root)
     if ((s = js_str(root, "term", NULL)))
         copy_str(cfg->term, sizeof cfg->term, s);
     cfg->scrollback = (int)js_num(root, "scrollback", cfg->scrollback);
+    cfg->greeting = js_bool(root, "greeting", cfg->greeting);
+    cfg->greeting_speed =
+        (float)js_num(root, "greeting_speed", cfg->greeting_speed);
+    if (cfg->greeting_speed < 1.0f)
+        cfg->greeting_speed = 1.0f;
+    if (cfg->greeting_speed > 60.0f)
+        cfg->greeting_speed = 60.0f;
+    if ((s = js_str(root, "greeting_art", NULL)))
+        copy_str(cfg->greeting_art, sizeof cfg->greeting_art, s);
 
     sec = cJSON_GetObjectItemCaseSensitive(root, "cef");
     if (cJSON_IsObject(sec)) {
