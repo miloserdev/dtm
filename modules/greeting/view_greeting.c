@@ -7,29 +7,29 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Greeting pane: a native animated ASCII scene shown at startup until the
- * first input replaces it with a terminal. Either the built-in vaporwave
- * sun or frames loaded from greeting_art (separated by "---" lines). */
+/* Greeting pane: animated ASCII art shown at startup until the first input
+ * replaces it with a terminal. Art comes from greeting_art (.aascii, see
+ * tools/gif2aascii.c) and is resampled to fill the pane. */
+
+typedef struct {
+    uint32_t cp;
+    CtColor color;
+} ACell;
 
 typedef struct {
     CtViewHost *host;
     CtRect content;
     int cw, ch;
     double t0;
-    char **frames;
+    ACell **frames;
     int nframes;
     int art_w, art_h;
     float art_fps;
+    bool mono; /* v1 file: tint with the vaporwave gradient */
     bool busy;
 } GreetView;
 
-static uint32_t hash_xy(int x, int y)
-{
-    uint32_t h = (uint32_t)x * 73856093u ^ (uint32_t)y * 19349663u;
-    h ^= h >> 13;
-    h *= 0x5bd1e995u;
-    return h ^ (h >> 15);
-}
+#define MAX_PAL 54
 
 static CtColor lerp_color(CtColor a, CtColor b, float t)
 {
@@ -39,13 +39,6 @@ static CtColor lerp_color(CtColor a, CtColor b, float t)
         (uint8_t)((float)a.g + ((float)b.g - (float)a.g) * t),
         (uint8_t)((float)a.b + ((float)b.b - (float)a.b) * t),
         255};
-}
-
-static CtColor color_scale(CtColor c, float k)
-{
-    return (CtColor){(uint8_t)ct_clampf((float)c.r * k, 0, 255),
-                     (uint8_t)ct_clampf((float)c.g * k, 0, 255),
-                     (uint8_t)ct_clampf((float)c.b * k, 0, 255), c.a};
 }
 
 static void glyph(GreetView *v, CtScene *scene, float x, float y, uint32_t cp,
@@ -72,16 +65,30 @@ static void draw_string(GreetView *v, CtScene *scene, float x, float y,
 }
 
 /* ------------------------------------------------- .aascii frame file */
-/* Format (see tools/gif2aascii.c):
- *   aascii 1 / width W / height H / frames N / fps F / blank line / data */
+/* v2 header: aascii 2 / width / height / frames / fps / palette rrggbb...
+ * Data: rows of cells; a cell is a color-index char ('0'..'9','a'..'v',
+ * 'A'..'V') followed by one glyph. v1: plain glyph rows, monochrome. */
+
+static int pal_index(char c)
+{
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'a' && c <= 'z')
+        return 10 + c - 'a';
+    if (c >= 'A' && c <= 'Z')
+        return 36 + c - 'A';
+    return -1;
+}
 
 static bool parse_aascii(GreetView *v, const char *buf)
 {
     const char *p = buf;
-    char line[256];
+    char line[1024];
     int ver = 0;
     long w = 0, h = 0, n = 0;
     float fps = 0.0f;
+    CtColor pal[MAX_PAL];
+    int pal_n = 0;
     bool first = true, header_done = false;
     while (p && *p) {
         const char *nl = strchr(p, '\n');
@@ -96,9 +103,20 @@ static bool parse_aascii(GreetView *v, const char *buf)
         memcpy(line, p, len);
         line[len] = '\0';
         if (first) {
-            if (sscanf(line, "aascii %d", &ver) != 1 || ver != 1)
+            if (sscanf(line, "aascii %d", &ver) != 1 ||
+                (ver != 1 && ver != 2))
                 return false;
             first = false;
+        } else if (strncmp(line, "palette", 7) == 0) {
+            char *sp = line + 7;
+            char *tok;
+            while ((tok = strtok(sp, " \t")) && pal_n < MAX_PAL) {
+                unsigned rgb = 0;
+                if (sscanf(tok, "%6x", &rgb) == 1)
+                    pal[pal_n++] = CT_RGB((rgb >> 16) & 0xff,
+                                          (rgb >> 8) & 0xff, rgb & 0xff);
+                sp = NULL;
+            }
         } else {
             unsigned long u = 0;
             float f = 0.0f;
@@ -113,35 +131,56 @@ static bool parse_aascii(GreetView *v, const char *buf)
         }
         p = nl ? nl + 1 : NULL;
     }
-    if (!header_done || w <= 0 || h <= 0 || n <= 0 || n > 100000 || fps <= 0.0f)
+    if (!header_done || w <= 0 || h <= 0 || n <= 0 || n > 100000 ||
+        w > 4096 || h > 4096 || fps <= 0.0f)
         return false;
 
     v->frames = calloc((size_t)n, sizeof *v->frames);
     if (!v->frames)
         return false;
+    v->mono = ver == 1 || pal_n == 0;
+    const size_t cells = (size_t)w * (size_t)h;
     for (long i = 0; i < n; i++) {
-        size_t cap = 0;
-        for (long r = 0; r < h; r++) {
-            const char *nl = p ? strchr(p, '\n') : NULL;
-            size_t len = nl ? (size_t)(nl - p) : (p ? strlen(p) : 0);
-            cap += len + 1;
-        }
-        char *f = malloc(cap + 1);
+        ACell *f = calloc(cells, sizeof *f);
         if (!f)
             return false;
-        size_t off = 0;
-        for (long r = 0; r < h; r++) {
-            const char *nl = p ? strchr(p, '\n') : NULL;
-            size_t len = nl ? (size_t)(nl - p) : (p ? strlen(p) : 0);
-            if (len > 0 && p) {
-                memcpy(f + off, p, len);
-                off += len;
-            }
-            f[off++] = '\n';
-            p = nl ? nl + 1 : NULL;
-        }
-        f[off] = '\0';
         v->frames[i] = f;
+        for (long r = 0; r < h; r++) {
+            for (long c = 0; c < w; c++) {
+                if (!p || !*p) {
+                    f[(size_t)r * w + c].cp = ' ';
+                    continue;
+                }
+                int ci = -1;
+                if (!v->mono && *p != '\n') {
+                    ci = pal_index(*p);
+                    if (ci >= 0)
+                        p++;
+                }
+                uint32_t cp = ' ';
+                int adv = ct_utf8_decode(p, strlen(p), &cp);
+                if (adv > 0)
+                    p += adv;
+                else
+                    p++;
+                if (cp == '\n') {
+                    cp = ' ';
+                } else if (cp == '\r') {
+                    cp = ' ';
+                }
+                ACell *cell = &f[(size_t)r * w + c];
+                cell->cp = cp;
+                if (!v->mono) {
+                    if (ci < 0)
+                        ci = 0;
+                    if (ci >= pal_n)
+                        ci = pal_n - 1;
+                    cell->color = pal[ci];
+                }
+            }
+            if (p && *p == '\n')
+                p++;
+        }
     }
     v->nframes = (int)n;
     v->art_w = (int)w;
@@ -150,14 +189,27 @@ static bool parse_aascii(GreetView *v, const char *buf)
     return true;
 }
 
+static void free_art(GreetView *v)
+{
+    if (v->frames) {
+        for (int i = 0; i < v->nframes; i++)
+            free(v->frames[i]);
+        free(v->frames);
+    }
+    v->frames = NULL;
+    v->nframes = 0;
+}
+
 static void load_art(GreetView *v, const CtConfig *cfg)
 {
     const char *path = cfg ? cfg->greeting_art : NULL;
-    if (!path || !*path)
-        return;
+    bool explicit_path = path && *path;
+    if (!explicit_path)
+        path = "assets/greeting.aascii";
     FILE *f = fopen(path, "rb");
     if (!f) {
-        CT_WARN("greeting: cannot open %s", path);
+        if (explicit_path)
+            CT_WARN("greeting: cannot open %s", path);
         return;
     }
     fseek(f, 0, SEEK_END);
@@ -178,11 +230,7 @@ static void load_art(GreetView *v, const CtConfig *cfg)
     buf[got] = '\0';
     if (!parse_aascii(v, buf)) {
         CT_WARN("greeting: %s is not a valid .aascii file", path);
-        for (int i = 0; i < v->nframes; i++)
-            free(v->frames[i]);
-        free(v->frames);
-        v->frames = NULL;
-        v->nframes = 0;
+        free_art(v);
     }
     free(buf);
 }
@@ -193,130 +241,33 @@ static void draw_frames(GreetView *v, CtScene *scene, const CtConfig *cfg,
     (void)cfg;
     float fps = v->art_fps > 0.0f ? v->art_fps : 10.0f;
     int idx = (int)(elapsed * (double)fps) % v->nframes;
-    const char *frame = v->frames[idx];
-
-    size_t len = strlen(frame);
-    int rows = 0, maxw = 0, w = 0;
-    for (const char *p = frame; *p;) {
-        uint32_t cp;
-        int adv = ct_utf8_decode(p, len - (size_t)(p - frame), &cp);
-        if (adv <= 0)
-            break;
-        p += adv;
-        if (cp == '\n') {
-            if (w > maxw)
-                maxw = w;
-            rows++;
-            w = 0;
-        } else {
-            w++;
-        }
-    }
-    if (rows < 1 || maxw < 1)
-        return;
+    const ACell *src = v->frames[idx];
 
     float cw = (float)v->cw, ch = (float)v->ch;
-    float ox = v->content.x + ((float)v->content.w - (float)maxw * cw) * 0.5f;
-    float oy = v->content.y + ((float)v->content.h - (float)rows * ch) * 0.5f;
+    int cols = (int)(v->content.w / cw);
+    int rows = (int)(v->content.h / ch);
+    if (cols < 1 || rows < 1)
+        return;
     CtColor top = CT_RGB(185, 103, 255);
     CtColor bot = CT_RGB(255, 113, 206);
 
-    int row = 0;
-    float x = ox;
-    for (const char *p = frame; *p;) {
-        uint32_t cp;
-        int adv = ct_utf8_decode(p, len - (size_t)(p - frame), &cp);
-        if (adv <= 0)
-            break;
-        p += adv;
-        if (cp == '\n') {
-            row++;
-            x = ox;
-            continue;
-        }
-        if (cp != ' ') {
-            CtColor c = lerp_color(top, bot, (float)row / (float)rows);
-            glyph(v, scene, x, oy + (float)row * ch, cp, c, false, 0.15f);
-        }
-        x += cw;
-    }
-}
-
-/* --------------------------------------------------------- built-in sun */
-
-static void draw_sun(GreetView *v, CtScene *scene, const CtConfig *cfg,
-                     double elapsed)
-{
-    float cw = (float)v->cw, ch = (float)v->ch;
-    if (cw < 2.0f || ch < 2.0f)
-        return;
-    int cols = (int)(v->content.w / cw);
-    int rows = (int)(v->content.h / ch);
-    if (cols < 24 || rows < 14)
-        return;
-
-    float speed = cfg && cfg->greeting_speed > 0.0f ? cfg->greeting_speed
-                                                    : 10.0f;
-    int phase = (int)(elapsed * (double)speed);
-
-    float ox = v->content.x + (v->content.w - (float)cols * cw) * 0.5f;
-    float oy = v->content.y + (v->content.h - (float)rows * ch) * 0.5f;
-    float cx = (float)cols * 0.5f;
-    float cy = (float)rows * 0.40f;
-    float rx = (float)cols * 0.235f;
-    float ry = (float)rows * 0.30f;
-    float horizon = (float)rows * 0.80f;
-
-    CtColor sun_top = CT_RGB(255, 113, 206);
-    CtColor sun_bot = CT_RGB(185, 103, 255);
-    CtColor star_c = CT_RGB(130, 225, 255);
-    CtColor horizon_c = CT_RGB(1, 205, 254);
-
-    for (int y = 0; y < rows; y++) {
-        for (int x = 0; x < cols; x++) {
-            float fx = ((float)x + 0.5f - cx) / rx;
-            float fy = ((float)y + 0.5f - cy) / ry;
-            float d = fx * fx + fy * fy;
-            uint32_t cp = 0;
-            CtColor c = {0, 0, 0, 255};
-            bool bold = false;
-            float glow = 0.0f;
-
-            if (d <= 1.0f) {
-                /* venetian-blind stripes scrolling down the lower half */
-                if ((float)y > cy && ((y + phase) % 7) < 3)
-                    continue;
-                c = lerp_color(sun_top, sun_bot, (float)y / (float)rows);
-                cp = d < 0.55f ? 0x2588u /* █ */ : 0x2593u /* ▓ */;
-                bold = true;
-                glow = 0.25f;
-            } else if (y == (int)horizon) {
-                cp = 0x2550u; /* ═ */
-                c = horizon_c;
-                glow = 0.15f;
-            } else if ((float)y > horizon) {
-                if (fabsf((float)x - cx) < rx * 0.75f &&
-                    ((x * 3 + y + phase) % 13) < 2) {
-                    cp = 0x2591u; /* ░ */
-                    c = color_scale(horizon_c, 0.65f);
-                }
-            } else {
-                uint32_t h = hash_xy(x, y);
-                if (h % 89u == 0u) {
-                    int tw = (int)(h >> 8) + (int)(elapsed * 6.0);
-                    if (tw % 20 < 13) {
-                        cp = (h & 1u) ? '*' : 0x00B7u;
-                        c = color_scale(
-                            star_c, 0.55f +
-                                        0.45f *
-                                            ((float)((h >> 3) % 32) / 32.0f));
-                    }
-                }
-            }
-            if (!cp)
+    for (int dy = 0; dy < rows; dy++) {
+        int sy = dy * v->art_h / rows;
+        if (sy >= v->art_h)
+            sy = v->art_h - 1;
+        float y = v->content.y + (float)dy * ch;
+        for (int dx = 0; dx < cols; dx++) {
+            int sx = dx * v->art_w / cols;
+            if (sx >= v->art_w)
+                sx = v->art_w - 1;
+            const ACell *c = &src[(size_t)sy * v->art_w + sx];
+            if (c->cp == ' ' || c->cp == 0)
                 continue;
-            glyph(v, scene, ox + (float)x * cw, oy + (float)y * ch, cp, c,
-                  bold, glow);
+            CtColor col = v->mono
+                              ? lerp_color(top, bot, (float)dy / (float)rows)
+                              : c->color;
+            glyph(v, scene, v->content.x + (float)dx * cw, y, c->cp, col,
+                  false, v->mono ? 0.15f : 0.0f);
         }
     }
 }
@@ -337,9 +288,7 @@ static void gv_destroy(CtPaneView *view)
     GreetView *v = view->impl;
     if (!v)
         return;
-    for (int i = 0; i < v->nframes; i++)
-        free(v->frames[i]);
-    free(v->frames);
+    free_art(v);
     free(v);
     free(view);
 }
@@ -362,8 +311,6 @@ static void gv_render(CtPaneView *view, CtScene *scene, const CtConfig *cfg,
     ct_scene_clip(scene, v->content);
     if (v->nframes > 0)
         draw_frames(v, scene, cfg, elapsed);
-    else
-        draw_sun(v, scene, cfg, elapsed);
 
     const char *hint = "press any key";
     float hw = (float)strlen(hint) * (float)v->cw;
@@ -379,7 +326,6 @@ static void gv_render(CtPaneView *view, CtScene *scene, const CtConfig *cfg,
 static bool gv_key(CtPaneView *view, uint32_t keysym, uint8_t mods,
                    bool pressed, bool repeat)
 {
-    (void)keysym;
     (void)mods;
     (void)repeat;
     GreetView *v = view->impl;
@@ -469,9 +415,9 @@ CtPaneView *ct_view_greeting_new(CtViewHost *host, const char *arg,
     view->impl = v;
     view->host = host;
     load_art(v, cfg);
-    CT_LOG("greeting view: %s, %d frame(s)",
-           v->nframes > 0 && cfg && cfg->greeting_art[0] ? cfg->greeting_art
-                                                         : "builtin vaporwave",
-           v->nframes);
+    CT_LOG("greeting view: %d frame(s)%s from '%s'", v->nframes,
+           v->mono ? " (mono)" : "",
+           cfg && cfg->greeting_art[0] ? cfg->greeting_art
+                                       : "assets/greeting.aascii");
     return view;
 }
