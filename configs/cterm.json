@@ -3,7 +3,7 @@
   "shell": "",
   "term": "xterm-256color",
   "scrollback": 10000,
-  "greeting": false,
+  "greeting": true,
   "greeting_speed": 10,
   "greeting_art": "",
   "cef": {
