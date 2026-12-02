@@ -5,7 +5,7 @@
   "scrollback": 10000,
   "greeting": true,
   "greeting_speed": 10,
-  "greeting_art": "",
+  "greeting_art": "assets/greeting.aascii",
   "cef": {
     "library": "cef/libcef.so",
     "resources": "cef",
