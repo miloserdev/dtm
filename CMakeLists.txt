@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(cterm VERSION 0.1.0 LANGUAGES C)
+project(DTM VERSION 0.1.0 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -41,8 +41,11 @@ if(NOT GIFLIB_FOUND)
 endif()
 find_program(WAYLAND_SCANNER_EXE wayland-scanner)
 
-set(ARGS_DISPATCHER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../args_dispatcher/src"
+set(ARGS_DISPATCHER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/args_dispatcher/src"
     CACHE PATH "args_dispatcher include directory")
+if(NOT EXISTS "${ARGS_DISPATCHER_DIR}/args.h")
+    set(ARGS_DISPATCHER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../args_dispatcher/src")
+endif()
 if(NOT EXISTS "${ARGS_DISPATCHER_DIR}/args.h")
     message(FATAL_ERROR "args_dispatcher not found at ${ARGS_DISPATCHER_DIR}")
 endif()
@@ -171,6 +174,7 @@ add_executable(cterm
     ${CTERM_DRM_SRC}
     ${CTERM_EXTRA_SRC}
 )
+set_target_properties(cterm PROPERTIES OUTPUT_NAME dtm)
 target_link_libraries(cterm PRIVATE cterm_core PkgConfig::SDL3 PkgConfig::LIBINPUT PkgConfig::LIBUDEV ${CMAKE_DL_LIBS})
 target_include_directories(cterm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/backends)
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cef/include/capi/cef_base_capi.h)

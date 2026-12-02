@@ -156,7 +156,7 @@ static inline double ct_now_sec(void)
 }
 
 #define CT_LOG(...) \
-    do { fprintf(stderr, "[cterm] " __VA_ARGS__); fputc('\n', stderr); } while (0)
+    do { fprintf(stderr, "[dtm] " __VA_ARGS__); fputc('\n', stderr); } while (0)
 #define CT_WARN(...) \
     do { fprintf(stderr, "[cterm:warn] " __VA_ARGS__); fputc('\n', stderr); } while (0)
 #define CT_ERR(...) \

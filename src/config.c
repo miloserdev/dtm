@@ -218,7 +218,7 @@ void ct_config_defaults(CtConfig *cfg)
 
     cfg->width = 1200;
     cfg->height = 760;
-    copy_str(cfg->title, sizeof cfg->title, "cterm");
+    copy_str(cfg->title, sizeof cfg->title, "DTM");
     cfg->decorations = true;
     cfg->opacity = 0.96f;
     cfg->padding = 8;

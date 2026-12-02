@@ -30,7 +30,7 @@
   "window": {
     "width": 1200,
     "height": 760,
-    "title": "cterm",
+    "title": "DTM",
     "decorations": true,
     "opacity": 1,
     "padding": 8,
