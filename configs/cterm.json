@@ -5,7 +5,7 @@
   "scrollback": 10000,
   "greeting": true,
   "greeting_speed": 10,
-  "greeting_art": "assets/greeting.aascii",
+  "greeting_art": "",
   "cef": {
     "library": "cef/libcef.so",
     "resources": "cef",
@@ -784,5 +784,6 @@
       "mode": "normal",
       "action": "tab.send:9"
     }
-  ]
+  ],
+  "greeting_gif": "assets/greeting.gif"
 }

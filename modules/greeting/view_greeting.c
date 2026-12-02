@@ -1,5 +1,7 @@
 #include "cterm/pane.h"
 
+#include "cterm/anim_gif.h"
+
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 #include <math.h>
@@ -21,6 +23,7 @@ typedef struct {
     CtRect content;
     int cw, ch;
     double t0;
+    CtGifAnim *gif;
     ACell **frames;
     int nframes;
     int art_w, art_h;
@@ -272,6 +275,40 @@ static void draw_frames(GreetView *v, CtScene *scene, const CtConfig *cfg,
     }
 }
 
+static void draw_gif(GreetView *v, CtScene *scene, double elapsed)
+{
+    int n = ct_gif_frames(v->gif);
+    if (n <= 0)
+        return;
+    long total = 0;
+    for (int i = 0; i < n; i++)
+        total += ct_gif_delay_ms(v->gif, i);
+    if (total <= 0)
+        total = 1;
+    long pos = (long)(elapsed * 1000.0) % total;
+    int idx = 0;
+    long acc = 0;
+    for (int i = 0; i < n; i++) {
+        acc += ct_gif_delay_ms(v->gif, i);
+        if (pos < acc) {
+            idx = i;
+            break;
+        }
+    }
+    const uint8_t *rgba = ct_gif_frame(v->gif, idx);
+    int iw = ct_gif_width(v->gif), ih = ct_gif_height(v->gif);
+    if (!rgba || iw <= 0 || ih <= 0)
+        return;
+    float scale = v->content.w / (float)iw;
+    float sy = v->content.h / (float)ih;
+    if (sy < scale)
+        scale = sy;
+    float dw = (float)iw * scale, dh = (float)ih * scale;
+    CtRect r = {v->content.x + (v->content.w - dw) * 0.5f,
+                v->content.y + (v->content.h - dh) * 0.5f, dw, dh};
+    ct_scene_image(scene, r, rgba, iw, ih, (uint64_t)(idx + 1));
+}
+
 /* ----------------------------------------------------------------- view */
 
 static void dismiss(GreetView *v)
@@ -288,6 +325,7 @@ static void gv_destroy(CtPaneView *view)
     GreetView *v = view->impl;
     if (!v)
         return;
+    ct_gif_free(v->gif);
     free_art(v);
     free(v);
     free(view);
@@ -309,7 +347,9 @@ static void gv_render(CtPaneView *view, CtScene *scene, const CtConfig *cfg,
     GreetView *v = view->impl;
     double elapsed = ct_now_sec() - v->t0;
     ct_scene_clip(scene, v->content);
-    if (v->nframes > 0)
+    if (v->gif)
+        draw_gif(v, scene, elapsed);
+    else if (v->nframes > 0)
         draw_frames(v, scene, cfg, elapsed);
 
     const char *hint = "press any key";
@@ -414,10 +454,27 @@ CtPaneView *ct_view_greeting_new(CtViewHost *host, const char *arg,
     view->vt = &k_greeting_vtbl;
     view->impl = v;
     view->host = host;
-    load_art(v, cfg);
-    CT_LOG("greeting view: %d frame(s)%s from '%s'", v->nframes,
-           v->mono ? " (mono)" : "",
-           cfg && cfg->greeting_art[0] ? cfg->greeting_art
-                                       : "assets/greeting.aascii");
+
+    bool explicit_gif = cfg && cfg->greeting_gif[0];
+    bool explicit_art = cfg && cfg->greeting_art[0];
+    if (!explicit_gif && explicit_art) {
+        /* legacy config: explicit .aascii wins over the implicit gif */
+        load_art(v, cfg);
+        if (v->nframes > 0)
+            CT_LOG("greeting: .aascii support is deprecated; "
+                   "use greeting_gif");
+    } else {
+        const char *gifpath = explicit_gif ? cfg->greeting_gif
+                                           : "assets/greeting.gif";
+        char gerr[160] = {0};
+        v->gif = ct_gif_load(gifpath, gerr, sizeof gerr);
+        if (v->gif)
+            CT_LOG("greeting: gif '%s' %dx%d, %d frame(s)", gifpath,
+                   ct_gif_width(v->gif), ct_gif_height(v->gif),
+                   ct_gif_frames(v->gif));
+        else if (explicit_gif)
+            CT_WARN("greeting: cannot load %s: %s", gifpath,
+                    gerr[0] ? gerr : "error");
+    }
     return view;
 }

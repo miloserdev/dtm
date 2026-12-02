@@ -23,7 +23,8 @@ typedef struct CtConfig {
     int scrollback;
     bool greeting;          /* animated greeting instead of the terminal */
     float greeting_speed;   /* animation steps per second */
-    char greeting_art[512]; /* optional frames file; empty: built-in sun */
+    char greeting_gif[512]; /* animated gif for the greeting screen */
+    char greeting_art[512]; /* deprecated .aascii frames (legacy) */
 
     char display_device[64];    /* auto or /dev/dri/cardN */
     char cef_root[512];         /* CEF distro root; empty: ./cef */

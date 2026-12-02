@@ -196,6 +196,8 @@ void ct_config_defaults(CtConfig *cfg)
     cfg->scrollback = 10000;
     cfg->greeting = false;
     cfg->greeting_speed = 10.0f;
+    copy_str(cfg->greeting_gif, sizeof cfg->greeting_gif,
+             "assets/greeting.gif");
     copy_str(cfg->greeting_art, sizeof cfg->greeting_art, "");
     copy_str(cfg->display_device, sizeof cfg->display_device, "auto");
     copy_str(cfg->cef_root, sizeof cfg->cef_root, "");
@@ -381,6 +383,8 @@ static void apply_json(CtConfig *cfg, const cJSON *root)
         cfg->greeting_speed = 1.0f;
     if (cfg->greeting_speed > 60.0f)
         cfg->greeting_speed = 60.0f;
+    if ((s = js_str(root, "greeting_gif", NULL)))
+        copy_str(cfg->greeting_gif, sizeof cfg->greeting_gif, s);
     if ((s = js_str(root, "greeting_art", NULL)))
         copy_str(cfg->greeting_art, sizeof cfg->greeting_art, s);
 

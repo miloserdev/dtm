@@ -59,6 +59,7 @@ set(CTERM_CORE_SRC
     src/scene.c
     src/pty.c
     src/view.c
+    src/anim_gif.c
     src/actions.c
     src/browser.c
     src/cef_browser.c
@@ -74,6 +75,15 @@ set(CTERM_CORE_SRC
 
 add_library(cterm_core STATIC ${CTERM_CORE_SRC})
 target_include_directories(cterm_core PUBLIC include)
+if(GIFLIB_FOUND)
+    target_compile_definitions(cterm_core PUBLIC CTERM_HAVE_GIF)
+    if(TARGET PkgConfig::GIFLIB)
+        target_link_libraries(cterm_core PRIVATE PkgConfig::GIFLIB)
+    else()
+        target_include_directories(cterm_core PRIVATE ${GIF_INCLUDE_DIR})
+        target_link_libraries(cterm_core PRIVATE ${GIF_LIBRARY})
+    endif()
+endif()
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cef/include/capi/cef_base_capi.h)
     target_compile_definitions(cterm_core PRIVATE CTERM_HAVE_CEF)
     target_include_directories(cterm_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/cef)
