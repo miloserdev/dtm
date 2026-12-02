@@ -11,6 +11,7 @@ typedef struct {
     uint8_t *frame;
     int fw, fh;
     uint64_t tag;
+    uint64_t tag_base;
     char title[256];
     char status[256];
     bool dead;
@@ -102,7 +103,8 @@ static void bv_render(DtmPaneView *view, DtmScene *scene, const DtmConfig *cfg,
     dtm_scene_clip(scene, v->content);
     dtm_scene_rect(scene, v->content, cfg->bg);
     if (v->frame && v->fw > 0 && v->fh > 0) {
-        dtm_scene_image(scene, v->content, v->frame, v->fw, v->fh, v->tag);
+        dtm_scene_image(scene, v->content, v->frame, v->fw, v->fh,
+                        v->tag_base + (v->tag & 0xffffff));
     } else {
         draw_center_text(scene, v->content,
                          v->status[0] ? v->status : "browser starting...");
@@ -218,6 +220,7 @@ DtmPaneView *dtm_view_browser_new(DtmViewHost *host, const char *arg,
         return NULL;
     }
     v->host = host;
+    v->tag_base = dtm_scene_tag_base();
     v->dead = false;
     view->vt = &k_browser_vtbl;
     view->impl = v;

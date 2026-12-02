@@ -43,5 +43,8 @@ void dtm_scene_glyph(DtmScene *s, DtmRect r, uint32_t cp, DtmColor color,
 void dtm_scene_clip(DtmScene *s, DtmRect r);
 void dtm_scene_image(DtmScene *s, DtmRect r, const uint8_t *rgba, int w, int h,
                     uint64_t tag);
+/* Unique namespace for image texture tags: views take a base once so their
+ * per-frame tags never collide with another view's cached textures. */
+uint64_t dtm_scene_tag_base(void);
 
 #endif

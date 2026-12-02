@@ -1,5 +1,7 @@
 #include "dtm/scene.h"
 
+#include <stdatomic.h>
+
 void dtm_scene_init(DtmScene *s)
 {
     memset(s, 0, sizeof *s);
@@ -72,6 +74,13 @@ void dtm_scene_clip(DtmScene *s, DtmRect r)
         return;
     c->type = DTM_DRAW_CLIP;
     c->rect = r;
+}
+
+static atomic_uint_fast64_t g_tag_space;
+
+uint64_t dtm_scene_tag_base(void)
+{
+    return (atomic_fetch_add(&g_tag_space, 1) + 1) << 24;
 }
 
 void dtm_scene_image(DtmScene *s, DtmRect r, const uint8_t *rgba, int w, int h,

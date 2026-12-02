@@ -24,6 +24,7 @@ typedef struct {
     int cw, ch;
     double t0;
     DtmGifAnim *gif;
+    uint64_t tag_base;
     ACell **frames;
     int nframes;
     int art_w, art_h;
@@ -306,7 +307,8 @@ static void draw_gif(GreetView *v, DtmScene *scene, double elapsed)
     float dw = (float)iw * scale, dh = (float)ih * scale;
     DtmRect r = {v->content.x + (v->content.w - dw) * 0.5f,
                 v->content.y + (v->content.h - dh) * 0.5f, dw, dh};
-    dtm_scene_image(scene, r, rgba, iw, ih, (uint64_t)(idx + 1));
+    dtm_scene_image(scene, r, rgba, iw, ih,
+                    v->tag_base + (uint64_t)idx);
 }
 
 /* ----------------------------------------------------------------- view */
@@ -451,6 +453,7 @@ DtmPaneView *dtm_view_greeting_new(DtmViewHost *host, const char *arg,
     }
     v->host = host;
     v->t0 = dtm_now_sec();
+    v->tag_base = dtm_scene_tag_base();
     view->vt = &k_greeting_vtbl;
     view->impl = v;
     view->host = host;

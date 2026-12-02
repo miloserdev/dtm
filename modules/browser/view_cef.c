@@ -17,6 +17,7 @@ typedef struct {
     uint8_t *frame;
     int fw, fh;
     uint64_t tag;
+    uint64_t tag_base;
     char title[256];
     char address[ADDR_MAX + 8];
     bool addr_active;
@@ -414,7 +415,8 @@ static void cv_render(DtmPaneView *view, DtmScene *scene, const DtmConfig *cfg,
     draw_toolbar(v, scene, cfg);
     DtmRect r = browser_rect(v);
     if (v->frame && v->fw > 0 && v->fh > 0) {
-        dtm_scene_image(scene, r, v->frame, v->fw, v->fh, v->tag);
+        dtm_scene_image(scene, r, v->frame, v->fw, v->fh,
+                        v->tag_base + (v->tag & 0xffffff));
     } else if (v->status[0]) {
         int len = (int)strlen(v->status);
         float x = r.x + 8.0f;
@@ -497,6 +499,7 @@ DtmPaneView *dtm_view_cef_new(DtmViewHost *host, const char *arg,
         return NULL;
     }
     v->host = host;
+    v->tag_base = dtm_scene_tag_base();
     view->vt = &k_cef_vtbl;
     view->impl = v;
     view->host = host;
